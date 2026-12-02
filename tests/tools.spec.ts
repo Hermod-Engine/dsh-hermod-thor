@@ -11,6 +11,12 @@ import type { ThorResult } from '../src/evidence.js'
 
 const SCRIPTS_DIR = fileURLToPath(new URL('../scripts', import.meta.url))
 const BOARD_FIXTURE = fileURLToPath(new URL('./fixtures/hermod-board.kicad_pcb', import.meta.url))
+const SCHEMATIC_FIXTURE = fileURLToPath(
+  new URL('./fixtures/hermod-schematic.kicad_sch', import.meta.url),
+)
+const DRC_ERROR_FIXTURE = fileURLToPath(
+  new URL('./fixtures/hermod-board-drc-error.kicad_pcb', import.meta.url),
+)
 const KICAD_CLI = [
   '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',
   '/opt/homebrew/bin/kicad-cli',
@@ -88,6 +94,8 @@ describe('thor tools', () => {
       'thor_check_environment',
       'thor_export_step',
       'thor_lint_bom',
+      'thor_run_drc',
+      'thor_run_erc',
     ])
   })
 
@@ -178,6 +186,67 @@ describe('thor tools', () => {
     expect(result.evidence.some((item) => item.kind === 'step')).toBe(true)
     expect(existsSync(outputPath)).toBe(true)
     expect(statSync(outputPath).size).toBeGreaterThan(1000)
+  })
+
+  itKicad('runs real ERC and DRC JSON reports when kicad-cli is installed', async () => {
+    const { tools } = setup()
+    const outDir = mkdtempSync(join(tmpdir(), 'thor-check-'))
+    const ercTool = tools.find((entry) => entry.name === 'thor_run_erc')
+    const erc = await execute(ercTool, {
+      projectPath: SCHEMATIC_FIXTURE,
+      outputPath: join(outDir, 'erc.json'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(erc.passed).toBe(true)
+    expect(erc.tool).toBe('thor_run_erc')
+    const ercDetails = erc.details as {
+      counts: { error: number }
+      kicadVersion: string
+      violations: unknown[]
+    }
+    expect(ercDetails.counts.error).toBe(0)
+    expect(ercDetails.kicadVersion).toMatch(/^\d+\./)
+
+    const drcTool = tools.find((entry) => entry.name === 'thor_run_drc')
+    const drc = await execute(drcTool, {
+      projectPath: BOARD_FIXTURE,
+      outputPath: join(outDir, 'drc.json'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(drc.passed).toBe(true)
+    expect(drc.tool).toBe('thor_run_drc')
+    const drcDetails = drc.details as {
+      counts: { error: number; warning: number }
+      unconnectedItems: number
+    }
+    expect(drcDetails.counts.error).toBe(0)
+    expect(drcDetails.counts.warning).toBeGreaterThanOrEqual(1)
+    expect(drcDetails.unconnectedItems).toBe(0)
+  })
+
+  itKicad('reports DRC error-level violations as structured failures', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_run_drc')
+    const result = await execute(tool, {
+      projectPath: DRC_ERROR_FIXTURE,
+      outputPath: join(mkdtempSync(join(tmpdir(), 'thor-check-')), 'drc.json'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(false)
+    const errorCodes = result.errors.map((error) => error.code)
+    expect(errorCodes).toContain('DRC_ERROR')
+    const details = result.details as { counts: { error: number } }
+    expect(details.counts.error).toBeGreaterThanOrEqual(2)
+  })
+
+  it('returns INPUT_NOT_FOUND for a missing ERC schematic', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_run_erc')
+    const result = await execute(tool, { projectPath: '/tmp/hermod-missing.kicad_sch' })
+
+    expect(result.passed).toBe(false)
+    expect(['KICAD_MISSING', 'INPUT_NOT_FOUND']).toContain(result.errors[0]?.code)
   })
 
   it('emits executor results for Kvasir', async () => {

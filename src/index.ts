@@ -14,6 +14,8 @@ import {
   createCheckEnvironmentTool,
   createExportStepTool,
   createLintBomTool,
+  createRunDrcTool,
+  createRunErcTool,
 } from './tools.js'
 import type { ThorResult } from './evidence.js'
 
@@ -44,7 +46,13 @@ export type {
   ThorResult,
 } from './evidence.js'
 
-export { createCheckEnvironmentTool, createExportStepTool, createLintBomTool } from './tools.js'
+export {
+  createCheckEnvironmentTool,
+  createExportStepTool,
+  createLintBomTool,
+  createRunDrcTool,
+  createRunErcTool,
+} from './tools.js'
 export type { ThorToolDeps } from './tools.js'
 
 export type { ExecutorResultEvent } from './events.js'
@@ -71,9 +79,11 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createCheckEnvironmentTool(deps))
   ctx.tools.register(createExportStepTool(deps))
   ctx.tools.register(createLintBomTool(deps))
+  ctx.tools.register(createRunErcTool(deps))
+  ctx.tools.register(createRunDrcTool(deps))
 
   ctx.logger(name).info(
-    'registered thor_check_environment, thor_export_step, thor_lint_bom (python=%s, scripts=%s)',
+    'registered thor_check_environment, thor_export_step, thor_lint_bom, thor_run_erc, thor_run_drc (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )

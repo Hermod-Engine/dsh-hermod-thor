@@ -9,10 +9,35 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_check_environment` | 探测 Python / `kicad-cli` / `pcbnew`，返回工具链能力与版本 | 无 |
 | `thor_lint_bom` | 校验 BOM：位号缺失/重复、MPN 缺失、数量非法；返回归一化 BOM | 仅 Python 标准库 |
 | `thor_export_step` | 调用 `kicad-cli pcb export step` 导出 STEP；KiCad 缺失时返回结构化 `KICAD_MISSING` | KiCad（可选） |
+| `thor_run_erc` | 运行 `kicad-cli sch erc --format json`，返回错误/警告计数与逐条违规证据 | KiCad（可选） |
+| `thor_run_drc` | 运行 `kicad-cli pcb drc --format json`，包含未连接项与原理图一致性 | KiCad（可选） |
 
 本机已安装 KiCad 10.0.8（`/Applications/KiCad/KiCad.app`），`thor_check_environment` 报告真实版本，`thor_export_step` 已用最小 `.kicad_pcb` 实机导出 STEP（板体 612 mm³）。KiCad 缺失时仍会返回结构化 `KICAD_MISSING`，不会崩溃。
 
 `kicad-cli` 解析顺序：`kicadCliPath` 参数 → `KICAD_CLI_PATH` 环境变量 → `PATH` → macOS App bundle（`/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli`）。Homebrew cask 安装需要 sudo 创建 `/Library/Application Support/kicad`；无 sudo 时可直接挂载官方 DMG，把 `KiCad` 目录复制到 `/Applications`。
+
+## ERC / DRC 检查
+
+两个工具都用 KiCad 的 JSON 报告（`--format json --severity-all`）：
+
+```json
+{
+  "passed": false,
+  "tool": "thor_run_drc",
+  "library_version": "hermod-thor-kicad-check@0.1.0",
+  "errors": [{ "code": "DRC_ERROR", "message": "shorting_items: ..." }],
+  "details": {
+    "counts": { "error": 2, "warning": 2, "exclusion": 0, "unknown": 0 },
+    "unconnectedItems": 0,
+    "schematicParity": 0,
+    "violations": [{ "severity": "error", "type": "shorting_items", "description": "..." }],
+    "kicadVersion": "10.0.8",
+    "reportPath": "/tmp/board.drc.json"
+  }
+}
+```
+
+通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。报告路径默认与项目同目录，也可用 `outputPath` 指定。
 
 ## 统一证据契约
 
@@ -77,7 +102,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具板跑真实 STEP 导出（无 KiCad 环境自动跳过）。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）与 DRC 错误夹具（短路 → `DRC_ERROR`）；无 KiCad 环境自动跳过。
 
 ## 本地挂载到 DSH
 
@@ -95,6 +120,6 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --profile web --patch /tmp/hermod.cordis.yml --n
 
 ## 后续
 
-- 补齐 KiCad ERC/DRC 与 BOM 导出工具；
+- 增加 KiCad BOM 导出（`kicad-cli sch export bom`）并与 `thor_lint_bom` 串联；
 - 在 STEP 导出中加入 3D 模型目录探测，覆盖带器件模型的整板装配；
 - STEP 已可交给 Magni 的 `magni_geometry_check` 做 BRep 几何/干涉检查。

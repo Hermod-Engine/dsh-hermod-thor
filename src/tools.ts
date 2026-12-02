@@ -153,6 +153,63 @@ export function createExportStepTool(deps: ThorToolDeps): ToolDefinition {
   })
 }
 
+function kicadCheckTool(
+  deps: ThorToolDeps,
+  kind: 'erc' | 'drc',
+): ToolDefinition {
+  const tool = `thor_run_${kind}`
+  const label = kind.toUpperCase()
+  return defineTool({
+    name: tool,
+    description: `Run KiCad ${label} through kicad-cli with JSON output. Error-level violations and unconnected items fail the result; warnings and exclusions are evidence. Returns KICAD_MISSING when KiCad is unavailable.`,
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description:
+          kind === 'erc'
+            ? 'Absolute path to the .kicad_sch schematic.'
+            : 'Absolute path to the .kicad_pcb board.',
+      },
+      outputPath: {
+        type: 'string',
+        description: `Optional ${label} JSON report path; defaults beside the project.`,
+      },
+      kicadCliPath: {
+        type: 'string',
+        description:
+          'Optional explicit kicad-cli path. Without it the script checks PATH, KICAD_CLI_PATH, and the macOS KiCad app bundle.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return runScript(
+        deps,
+        tool,
+        'kicad_check.py',
+        {
+          kind,
+          projectPath: args.projectPath,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec,
+      )
+    },
+  })
+}
+
+export function createRunErcTool(deps: ThorToolDeps): ToolDefinition {
+  return kicadCheckTool(deps, 'erc')
+}
+
+export function createRunDrcTool(deps: ThorToolDeps): ToolDefinition {
+  return kicadCheckTool(deps, 'drc')
+}
+
 export function createLintBomTool(deps: ThorToolDeps): ToolDefinition {
   return defineTool({
     name: 'thor_lint_bom',
