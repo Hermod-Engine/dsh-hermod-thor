@@ -118,6 +118,110 @@ export function createExportStepTool(deps: ThorToolDeps): ToolDefinition {
   })
 }
 
+export function createExportBomTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_export_bom',
+    description:
+      'Export a KiCad schematic BOM to CSV through kicad-cli and return the parsed rows. Use thor_lint_bom afterwards to validate refs, MPN, and quantities.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_sch schematic.',
+      },
+      outputPath: {
+        type: 'string',
+        description: 'Optional CSV output path; defaults beside the schematic.',
+      },
+      fields: {
+        type: 'string',
+        description: 'KiCad field list; defaults to Reference,Value,Footprint,QUANTITY.',
+      },
+      labels: {
+        type: 'string',
+        description: 'CSV labels; defaults to Refs,Value,Footprint,Qty.',
+      },
+      excludeDnp: {
+        type: 'boolean',
+        description: 'Exclude Do-Not-Populate symbols.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.exportBom(
+        {
+          projectPath: args.projectPath,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.fields === undefined ? {} : { fields: args.fields }),
+          ...(args.labels === undefined ? {} : { labels: args.labels }),
+          ...(args.excludeDnp === undefined ? {} : { excludeDnp: args.excludeDnp }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
+export function createExportNetlistTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_export_netlist',
+    description:
+      'Export a KiCad schematic netlist through kicad-cli. Supports kicadsexpr, kicadxml, cadstar, orcadpcb2, spice, spicemodel, pads, and allegro.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_sch schematic.',
+      },
+      outputPath: {
+        type: 'string',
+        description: 'Optional netlist output path; defaults beside the schematic.',
+      },
+      format: {
+        type: 'string',
+        enum: [
+          'kicadsexpr',
+          'kicadxml',
+          'cadstar',
+          'orcadpcb2',
+          'spice',
+          'spicemodel',
+          'pads',
+          'allegro',
+        ],
+        description: 'Netlist format; defaults to kicadsexpr.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.exportNetlist(
+        {
+          projectPath: args.projectPath,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.format === undefined ? {} : { format: args.format }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
 function kicadCheckTool(
   deps: ThorToolDeps,
   kind: 'erc' | 'drc',

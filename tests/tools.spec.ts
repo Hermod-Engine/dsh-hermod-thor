@@ -17,6 +17,7 @@ const SCHEMATIC_FIXTURE = fileURLToPath(
 const DRC_ERROR_FIXTURE = fileURLToPath(
   new URL('./fixtures/hermod-board-drc-error.kicad_pcb', import.meta.url),
 )
+const BOM_FIXTURE = fileURLToPath(new URL('./fixtures/hermod-bom.kicad_sch', import.meta.url))
 const KICAD_CLI = [
   '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',
   '/opt/homebrew/bin/kicad-cli',
@@ -95,6 +96,8 @@ describe('thor tools', () => {
     const { tools } = setup()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'thor_check_environment',
+      'thor_export_bom',
+      'thor_export_netlist',
       'thor_export_step',
       'thor_lint_bom',
       'thor_run_drc',
@@ -241,6 +244,45 @@ describe('thor tools', () => {
     expect(errorCodes).toContain('DRC_ERROR')
     const details = result.details as { counts: { error: number } }
     expect(details.counts.error).toBeGreaterThanOrEqual(2)
+  })
+
+  itKicad('exports a parsed BOM and a schematic netlist', async () => {
+    const { tools } = setup()
+    const outDir = mkdtempSync(join(tmpdir(), 'thor-export-'))
+
+    const bomTool = tools.find((entry) => entry.name === 'thor_export_bom')
+    const bom = await execute(bomTool, {
+      projectPath: BOM_FIXTURE,
+      outputPath: join(outDir, 'bom.csv'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(bom.passed).toBe(true)
+    const bomDetails = bom.details as {
+      rowCount: number
+      rows: Record<string, string>[]
+      resolvedOutputPath: string
+    }
+    expect(bomDetails.rowCount).toBe(1)
+    expect(bomDetails.rows[0]?.Refs).toBe('R1')
+    expect(bomDetails.rows[0]?.Qty).toBe('1')
+    expect(existsSync(bomDetails.resolvedOutputPath)).toBe(true)
+
+    const netlistTool = tools.find((entry) => entry.name === 'thor_export_netlist')
+    const netlist = await execute(netlistTool, {
+      projectPath: BOM_FIXTURE,
+      outputPath: join(outDir, 'board.net'),
+      format: 'kicadsexpr',
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(netlist.passed).toBe(true)
+    const netlistDetails = netlist.details as {
+      lineCount: number
+      format: string
+      resolvedOutputPath: string
+    }
+    expect(netlistDetails.format).toBe('kicadsexpr')
+    expect(netlistDetails.lineCount).toBeGreaterThan(10)
+    expect(existsSync(netlistDetails.resolvedOutputPath)).toBe(true)
   })
 
   it('returns INPUT_NOT_FOUND for a missing ERC schematic', async () => {

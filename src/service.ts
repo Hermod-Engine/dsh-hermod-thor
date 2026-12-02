@@ -25,6 +25,22 @@ export interface BomRequest {
   components: unknown[]
 }
 
+export interface ExportBomRequest {
+  projectPath: string
+  outputPath?: string
+  fields?: string
+  labels?: string
+  excludeDnp?: boolean
+  kicadCliPath?: string
+}
+
+export interface ExportNetlistRequest {
+  projectPath: string
+  outputPath?: string
+  format?: string
+  kicadCliPath?: string
+}
+
 export class ThorService {
   readonly #runner: PythonRunner
   readonly #onResult: ((result: ThorResult) => void) | undefined
@@ -99,6 +115,22 @@ export class ThorService {
       'thor_run_drc',
       'kicad_check.py',
       { kind: 'drc', ...request },
+      signal,
+    )
+  }
+
+  async exportBom(request: ExportBomRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run('thor_export_bom', 'export_bom.py', request, signal)
+  }
+
+  async exportNetlist(
+    request: ExportNetlistRequest,
+    signal: AbortSignal,
+  ): Promise<ThorResult> {
+    return await this.#run(
+      'thor_export_netlist',
+      'export_netlist.py',
+      request,
       signal,
     )
   }

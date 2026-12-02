@@ -13,6 +13,8 @@ import { PythonRunner } from './python-runner.js'
 import { THOR_SERVICE, ThorService } from './service.js'
 import {
   createCheckEnvironmentTool,
+  createExportBomTool,
+  createExportNetlistTool,
   createExportStepTool,
   createLintBomTool,
   createRunDrcTool,
@@ -27,7 +29,12 @@ export { Config }
 
 export { PythonRunner } from './python-runner.js'
 export { THOR_SERVICE, ThorService } from './service.js'
-export type { BomRequest, KicadCheckRequest } from './service.js'
+export type {
+  BomRequest,
+  ExportBomRequest,
+  ExportNetlistRequest,
+  KicadCheckRequest,
+} from './service.js'
 export type {
   PythonRunnerConfig,
   RunnerFailure,
@@ -51,6 +58,8 @@ export type {
 
 export {
   createCheckEnvironmentTool,
+  createExportBomTool,
+  createExportNetlistTool,
   createExportStepTool,
   createLintBomTool,
   createRunDrcTool,
@@ -86,9 +95,11 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createLintBomTool(deps))
   ctx.tools.register(createRunErcTool(deps))
   ctx.tools.register(createRunDrcTool(deps))
+  ctx.tools.register(createExportBomTool(deps))
+  ctx.tools.register(createExportNetlistTool(deps))
 
   ctx.logger(name).info(
-    'registered thor_check_environment, thor_export_step, thor_lint_bom, thor_run_erc, thor_run_drc (python=%s, scripts=%s)',
+    'registered 7 Thor tools (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )
