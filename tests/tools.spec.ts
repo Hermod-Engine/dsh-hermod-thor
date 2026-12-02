@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
@@ -7,6 +10,13 @@ import type { Config } from '../src/config.js'
 import type { ThorResult } from '../src/evidence.js'
 
 const SCRIPTS_DIR = fileURLToPath(new URL('../scripts', import.meta.url))
+const BOARD_FIXTURE = fileURLToPath(new URL('./fixtures/hermod-board.kicad_pcb', import.meta.url))
+const KICAD_CLI = [
+  '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',
+  '/opt/homebrew/bin/kicad-cli',
+  '/usr/local/bin/kicad-cli',
+].find((path) => existsSync(path))
+const itKicad = KICAD_CLI === undefined ? it.skip : it
 
 function makeConfig(overrides: Partial<Config> = {}): Config {
   return {
@@ -152,6 +162,22 @@ describe('thor tools', () => {
     expect(result.passed).toBe(false)
     expect(['KICAD_MISSING', 'INPUT_NOT_FOUND']).toContain(result.errors[0]?.code)
     expect(result.details.projectPath).toBe('/tmp/hermod-missing-board.kicad_pcb')
+  })
+
+  itKicad('exports a real board to STEP when kicad-cli is installed', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_export_step')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-step-')), 'board.step')
+    const result = await execute(tool, {
+      projectPath: BOARD_FIXTURE,
+      outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.evidence.some((item) => item.kind === 'step')).toBe(true)
+    expect(existsSync(outputPath)).toBe(true)
+    expect(statSync(outputPath).size).toBeGreaterThan(1000)
   })
 
   it('emits executor results for Kvasir', async () => {

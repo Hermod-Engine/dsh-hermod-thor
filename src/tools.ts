@@ -127,6 +127,11 @@ export function createExportStepTool(deps: ThorToolDeps): ToolDefinition {
         type: 'string',
         description: 'Optional STEP output path; defaults beside the project.',
       },
+      kicadCliPath: {
+        type: 'string',
+        description:
+          'Optional explicit kicad-cli path. Without it the script checks PATH, KICAD_CLI_PATH, and the macOS KiCad app bundle.',
+      },
     },
     output: {
       schema: THOR_RESULT_SCHEMA,
@@ -140,6 +145,7 @@ export function createExportStepTool(deps: ThorToolDeps): ToolDefinition {
         {
           projectPath: args.projectPath,
           ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
         },
         exec,
       )
