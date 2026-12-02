@@ -39,6 +39,22 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。报告路径默认与项目同目录，也可用 `outputPath` 指定。
 
+## 服务契约
+
+插件通过 `ctx.provide('hermodElectrical', new ThorService(runner, onResult))` 暴露执行器能力，供 Heimdall 的 `stageEvidence` 调用：
+
+```ts
+interface ThorService {
+  checkEnvironment(signal): Promise<ThorResult>
+  lintBom({ components }, signal): Promise<ThorResult>
+  exportStep({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
+  runErc({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
+  runDrc({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
+}
+```
+
+模型工具与服务共用同一实现，因此门禁触发的检查同样发布 `hermod/executor-result`，Kvasir 留痕不会缺失。
+
 ## 统一证据契约
 
 每个脚本必须输出一个 JSON 对象：

@@ -10,6 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import './events.js'
 import { Config } from './config.js'
 import { PythonRunner } from './python-runner.js'
+import { THOR_SERVICE, ThorService } from './service.js'
 import {
   createCheckEnvironmentTool,
   createExportStepTool,
@@ -25,6 +26,8 @@ export const inject = ['tools']
 export { Config }
 
 export { PythonRunner } from './python-runner.js'
+export { THOR_SERVICE, ThorService } from './service.js'
+export type { BomRequest, KicadCheckRequest } from './service.js'
 export type {
   PythonRunnerConfig,
   RunnerFailure,
@@ -75,7 +78,9 @@ export function apply(ctx: Context, config: Config): void {
     })
   }
 
-  const deps = { runner, onResult }
+  const service = new ThorService(runner, onResult)
+  ctx.provide(THOR_SERVICE, service)
+  const deps = { service }
   ctx.tools.register(createCheckEnvironmentTool(deps))
   ctx.tools.register(createExportStepTool(deps))
   ctx.tools.register(createLintBomTool(deps))

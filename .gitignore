@@ -6,3 +6,5 @@ __pycache__/
 .DS_Store
 
 *.kicad_prl
+*.erc.json
+*.drc.json

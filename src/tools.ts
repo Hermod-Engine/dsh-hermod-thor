@@ -1,20 +1,13 @@
 import {
   defineTool,
   type ToolDefinition,
-  type ToolRunContext,
   type ValueSchemaSpec,
 } from '@deepseek-ai/dsh-tools'
-import {
-  parseThorResult,
-  runnerFailureResult,
-  type ThorResult,
-} from './evidence.js'
-import type { PythonRunner } from './python-runner.js'
+import type { ThorResult } from './evidence.js'
+import type { ThorService } from './service.js'
 
 export interface ThorToolDeps {
-  runner: PythonRunner
-  /** Kvasir consumes `hermod/executor-result`; absent in unit tests. */
-  onResult?: (result: ThorResult) => void
+  service: ThorService
 }
 
 const THOR_RESULT_SCHEMA = {
@@ -71,31 +64,6 @@ function renderThorResult(_args: unknown, value: ThorResult): { type: 'text'; te
   ]
 }
 
-async function runScript(
-  deps: ThorToolDeps,
-  tool: string,
-  script: string,
-  input: unknown,
-  exec: ToolRunContext,
-): Promise<ThorResult> {
-  const result = await deps.runner.run(script, input, exec.signal)
-  if (!result.ok) {
-    // Cancellation belongs to the DSH pipeline, not to a domain result.
-    if (result.code === 'ABORTED') exec.signal.throwIfAborted()
-    const failure = runnerFailureResult(
-      tool,
-      result.code,
-      result.message,
-      result.stderr.length > 0 ? result.stderr : undefined,
-    )
-    deps.onResult?.(failure)
-    return failure
-  }
-  const parsed = parseThorResult(result.value)
-  deps.onResult?.(parsed)
-  return parsed
-}
-
 export function createCheckEnvironmentTool(deps: ThorToolDeps): ToolDefinition {
   return defineTool({
     name: 'thor_check_environment',
@@ -107,7 +75,7 @@ export function createCheckEnvironmentTool(deps: ThorToolDeps): ToolDefinition {
       render: renderThorResult,
     },
     async execute(_args, exec) {
-      return runScript(deps, 'thor_check_environment', 'env_probe.py', {}, exec)
+      return await deps.service.checkEnvironment(exec.signal)
     },
   })
 }
@@ -138,16 +106,13 @@ export function createExportStepTool(deps: ThorToolDeps): ToolDefinition {
       render: renderThorResult,
     },
     async execute(args, exec) {
-      return runScript(
-        deps,
-        'thor_export_step',
-        'export_step.py',
+      return await deps.service.exportStep(
         {
           projectPath: args.projectPath,
           ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
           ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
         },
-        exec,
+        exec.signal,
       )
     },
   })
@@ -186,18 +151,14 @@ function kicadCheckTool(
       render: renderThorResult,
     },
     async execute(args, exec) {
-      return runScript(
-        deps,
-        tool,
-        'kicad_check.py',
-        {
-          kind,
-          projectPath: args.projectPath,
-          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
-          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
-        },
-        exec,
-      )
+      const request = {
+        projectPath: args.projectPath,
+        ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+        ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+      }
+      return kind === 'erc'
+        ? await deps.service.runErc(request, exec.signal)
+        : await deps.service.runDrc(request, exec.signal)
     },
   })
 }
@@ -238,13 +199,7 @@ export function createLintBomTool(deps: ThorToolDeps): ToolDefinition {
       render: renderThorResult,
     },
     async execute(args, exec) {
-      return runScript(
-        deps,
-        'thor_lint_bom',
-        'bom_lint.py',
-        { components: args.components },
-        exec,
-      )
+      return await deps.service.lintBom({ components: args.components }, exec.signal)
     },
   })
 }

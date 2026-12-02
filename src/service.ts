@@ -1,0 +1,112 @@
+/**
+ * Structurally shared electrical-executor service.
+ *
+ * Tools and Heimdall both call this service, so every invocation (including
+ * gate-driven evidence runs) publishes `hermod/executor-result` for Kvasir.
+ */
+
+import {
+  parseThorResult,
+  runnerFailureResult,
+  type ThorResult,
+} from './evidence.js'
+import type { PythonRunner } from './python-runner.js'
+
+/** Service key Heimdall resolves with `ctx.get('hermodElectrical')`. */
+export const THOR_SERVICE = 'hermodElectrical'
+
+export interface KicadCheckRequest {
+  projectPath: string
+  outputPath?: string
+  kicadCliPath?: string
+}
+
+export interface BomRequest {
+  components: unknown[]
+}
+
+export class ThorService {
+  readonly #runner: PythonRunner
+  readonly #onResult: ((result: ThorResult) => void) | undefined
+
+  constructor(runner: PythonRunner, onResult?: (result: ThorResult) => void) {
+    this.#runner = runner
+    this.#onResult = onResult
+  }
+
+  async #run(
+    tool: string,
+    script: string,
+    input: unknown,
+    signal: AbortSignal,
+  ): Promise<ThorResult> {
+    const result = await this.#runner.run(script, input, signal)
+    if (!result.ok) {
+      if (result.code === 'ABORTED') signal.throwIfAborted()
+      const failure = runnerFailureResult(
+        tool,
+        result.code,
+        result.message,
+        result.stderr.length > 0 ? result.stderr : undefined,
+      )
+      this.#onResult?.(failure)
+      return failure
+    }
+    const parsed = parseThorResult(result.value)
+    this.#onResult?.(parsed)
+    return parsed
+  }
+
+  async checkEnvironment(signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run('thor_check_environment', 'env_probe.py', {}, signal)
+  }
+
+  async lintBom(request: BomRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run(
+      'thor_lint_bom',
+      'bom_lint.py',
+      { components: request.components },
+      signal,
+    )
+  }
+
+  async exportStep(request: KicadCheckRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run(
+      'thor_export_step',
+      'export_step.py',
+      {
+        projectPath: request.projectPath,
+        ...(request.outputPath === undefined ? {} : { outputPath: request.outputPath }),
+        ...(request.kicadCliPath === undefined
+          ? {}
+          : { kicadCliPath: request.kicadCliPath }),
+      },
+      signal,
+    )
+  }
+
+  async runErc(request: KicadCheckRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run(
+      'thor_run_erc',
+      'kicad_check.py',
+      { kind: 'erc', ...request },
+      signal,
+    )
+  }
+
+  async runDrc(request: KicadCheckRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run(
+      'thor_run_drc',
+      'kicad_check.py',
+      { kind: 'drc', ...request },
+      signal,
+    )
+  }
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Present when dsh-hermod-thor is mounted. */
+    hermodElectrical: ThorService
+  }
+}
