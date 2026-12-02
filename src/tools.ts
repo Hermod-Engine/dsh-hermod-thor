@@ -1,0 +1,146 @@
+import {
+  defineTool,
+  type ToolDefinition,
+  type ToolRunContext,
+  type ValueSchemaSpec,
+} from '@deepseek-ai/dsh-tools'
+import {
+  parseThorResult,
+  runnerFailureResult,
+  type ThorResult,
+} from './evidence.js'
+import type { PythonRunner } from './python-runner.js'
+
+export interface ThorToolDeps {
+  runner: PythonRunner
+}
+
+const THOR_RESULT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    passed: { type: 'boolean', required: true },
+    tool: { type: 'string', required: true },
+    library_version: { type: 'string', required: true },
+    evidence: {
+      type: 'array',
+      required: true,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          kind: { type: 'string', required: true },
+          detail: { type: 'string', required: true },
+        },
+      },
+    },
+    errors: {
+      type: 'array',
+      required: true,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          code: { type: 'string', required: true },
+          message: { type: 'string', required: true },
+          refDes: { type: 'string' },
+        },
+      },
+    },
+    details: { type: 'object', required: true, additionalProperties: true },
+  },
+} as const satisfies ValueSchemaSpec
+
+function renderThorResult(_args: unknown, value: ThorResult): { type: 'text'; text: string }[] {
+  const codes = value.errors.map((error) => error.code).join(', ')
+  if (value.passed) {
+    return [
+      {
+        type: 'text',
+        text: `PASS ${value.tool}: ${value.evidence.length} evidence item(s); library_version=${value.library_version}.`,
+      },
+    ]
+  }
+  return [
+    {
+      type: 'text',
+      text: `FAIL ${value.tool}: ${value.errors.length} error(s)${codes ? ` [${codes}]` : ''}; library_version=${value.library_version}.`,
+    },
+  ]
+}
+
+async function runScript(
+  deps: ThorToolDeps,
+  tool: string,
+  script: string,
+  input: unknown,
+  exec: ToolRunContext,
+): Promise<ThorResult> {
+  const result = await deps.runner.run(script, input, exec.signal)
+  if (!result.ok) {
+    // Cancellation belongs to the DSH pipeline, not to a domain result.
+    if (result.code === 'ABORTED') exec.signal.throwIfAborted()
+    return runnerFailureResult(
+      tool,
+      result.code,
+      result.message,
+      result.stderr.length > 0 ? result.stderr : undefined,
+    )
+  }
+  return parseThorResult(result.value)
+}
+
+export function createCheckEnvironmentTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_check_environment',
+    description:
+      'Probe the local electrical toolchain (Python, kicad-cli, pcbnew) and return structured evidence. Missing KiCad is reported as a structured KICAD_MISSING error, never a crash.',
+    parameters: {},
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(_args, exec) {
+      return runScript(deps, 'thor_check_environment', 'env_probe.py', {}, exec)
+    },
+  })
+}
+
+export function createLintBomTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_lint_bom',
+    description:
+      'Lint a JSON BOM for missing or duplicate reference designators, missing MPN, and invalid quantity. Returns normalized rows and structured errors; runs as a Python subprocess.',
+    parameters: {
+      components: {
+        type: 'array',
+        required: true,
+        description:
+          'BOM rows. Each row accepts {refDes?, mpn?, quantity?, category?}; the Python lint owns presence and value checks.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            refDes: { type: 'string' },
+            mpn: { type: 'string' },
+            quantity: { type: 'integer' },
+            category: { type: 'string' },
+          },
+        },
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return runScript(
+        deps,
+        'thor_lint_bom',
+        'bom_lint.py',
+        { components: args.components },
+        exec,
+      )
+    },
+  })
+}
