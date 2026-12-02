@@ -7,9 +7,15 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import './events.js'
 import { Config } from './config.js'
 import { PythonRunner } from './python-runner.js'
-import { createCheckEnvironmentTool, createLintBomTool } from './tools.js'
+import {
+  createCheckEnvironmentTool,
+  createExportStepTool,
+  createLintBomTool,
+} from './tools.js'
+import type { ThorResult } from './evidence.js'
 
 export const name = 'hermod-thor'
 export const inject = ['tools']
@@ -38,17 +44,36 @@ export type {
   ThorResult,
 } from './evidence.js'
 
-export { createCheckEnvironmentTool, createLintBomTool } from './tools.js'
+export { createCheckEnvironmentTool, createExportStepTool, createLintBomTool } from './tools.js'
 export type { ThorToolDeps } from './tools.js'
+
+export type { ExecutorResultEvent } from './events.js'
 
 export function apply(ctx: Context, config: Config): void {
   const runner = new PythonRunner(config)
   // Every child spawned by this plugin is killed when the plugin unloads.
   ctx.effect(() => () => runner.dispose())
-  ctx.tools.register(createCheckEnvironmentTool({ runner }))
-  ctx.tools.register(createLintBomTool({ runner }))
+
+  const onResult = (result: ThorResult): void => {
+    ctx.emit('hermod/executor-result', {
+      at: new Date().toISOString(),
+      executor: 'thor',
+      tool: result.tool,
+      passed: result.passed,
+      library_version: result.library_version,
+      errors: result.errors,
+      evidence: result.evidence,
+      details: result.details,
+    })
+  }
+
+  const deps = { runner, onResult }
+  ctx.tools.register(createCheckEnvironmentTool(deps))
+  ctx.tools.register(createExportStepTool(deps))
+  ctx.tools.register(createLintBomTool(deps))
+
   ctx.logger(name).info(
-    'registered thor_check_environment and thor_lint_bom (python=%s, scripts=%s)',
+    'registered thor_check_environment, thor_export_step, thor_lint_bom (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )

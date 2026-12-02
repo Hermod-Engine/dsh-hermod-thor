@@ -18,8 +18,19 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
   }
 }
 
-function setup(overrides: Partial<Config> = {}): ToolDefinition[] {
+interface ExecutorEvent {
+  executor: string
+  tool: string
+  passed: boolean
+  errors: { code: string }[]
+}
+
+function setup(overrides: Partial<Config> = {}): {
+  tools: ToolDefinition[]
+  events: ExecutorEvent[]
+} {
   const tools: ToolDefinition[] = []
+  const events: ExecutorEvent[] = []
   const ctx = {
     tools: {
       register(definition: ToolDefinition) {
@@ -38,10 +49,13 @@ function setup(overrides: Partial<Config> = {}): ToolDefinition[] {
       info() {},
       debug() {},
     }),
+    emit(eventName: string, event: ExecutorEvent) {
+      if (eventName === 'hermod/executor-result') events.push(event)
+    },
   } as unknown as Context
 
   apply(ctx, makeConfig(overrides))
-  return tools
+  return { tools, events }
 }
 
 function execWith(signal: AbortSignal = new AbortController().signal): ToolRunContext {
@@ -58,16 +72,17 @@ async function execute(
 }
 
 describe('thor tools', () => {
-  it('registers both executor tools', () => {
-    const tools = setup()
+  it('registers all executor tools', () => {
+    const { tools } = setup()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'thor_check_environment',
+      'thor_export_step',
       'thor_lint_bom',
     ])
   })
 
   it('reports the real toolchain without crashing', async () => {
-    const tools = setup()
+    const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_check_environment')
     const result = await execute(tool, {})
 
@@ -82,7 +97,7 @@ describe('thor tools', () => {
   })
 
   it('lints and normalizes a valid BOM', async () => {
-    const tools = setup()
+    const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_lint_bom')
     const result = await execute(tool, {
       components: [
@@ -99,7 +114,7 @@ describe('thor tools', () => {
   })
 
   it('returns structured errors for missing and duplicate fields', async () => {
-    const tools = setup()
+    const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_lint_bom')
     const result = await execute(tool, {
       components: [
@@ -118,7 +133,7 @@ describe('thor tools', () => {
   })
 
   it('turns a missing interpreter into a structured runner failure', async () => {
-    const tools = setup({ pythonPath: '/nonexistent/python3' })
+    const { tools } = setup({ pythonPath: '/nonexistent/python3' })
     const tool = tools.find((entry) => entry.name === 'thor_lint_bom')
     const result = await execute(tool, { components: [] })
 
@@ -127,8 +142,31 @@ describe('thor tools', () => {
     expect(result.library_version).toBe('unknown')
   })
 
+  it('reports STEP export as structured toolchain evidence', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_export_step')
+    const result = await execute(tool, {
+      projectPath: '/tmp/hermod-missing-board.kicad_pcb',
+    })
+
+    expect(result.passed).toBe(false)
+    expect(['KICAD_MISSING', 'INPUT_NOT_FOUND']).toContain(result.errors[0]?.code)
+    expect(result.details.projectPath).toBe('/tmp/hermod-missing-board.kicad_pcb')
+  })
+
+  it('emits executor results for Kvasir', async () => {
+    const { tools, events } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_lint_bom')
+    await execute(tool, { components: [] })
+
+    expect(events).toHaveLength(1)
+    expect(events[0]?.executor).toBe('thor')
+    expect(events[0]?.tool).toBe('thor_lint_bom')
+    expect(events[0]?.passed).toBe(true)
+  })
+
   it('propagates cancellation as an aborted call', async () => {
-    const tools = setup()
+    const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_lint_bom')
     const controller = new AbortController()
     controller.abort()

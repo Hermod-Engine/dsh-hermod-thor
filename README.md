@@ -2,14 +2,17 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
-## 当前状态（Milestone 2）
+## 当前状态（Milestone 3）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
 | `thor_check_environment` | 探测 Python / `kicad-cli` / `pcbnew`，返回工具链能力与版本 | 无 |
 | `thor_lint_bom` | 校验 BOM：位号缺失/重复、MPN 缺失、数量非法；返回归一化 BOM | 仅 Python 标准库 |
+| `thor_export_step` | 调用 `kicad-cli pcb export step` 导出 STEP；KiCad 缺失时返回结构化 `KICAD_MISSING` | KiCad（可选） |
 
-本机（2026-12-03）未安装 KiCad，`thor_check_environment` 会如实返回 `KICAD_MISSING`，而不是崩溃或编造版本。`thor_lint_bom` 不依赖 KiCad，用于验证完整的 JSON → Python → JSON 闭环。
+本机（2026-12-03）未安装 KiCad，`thor_check_environment` 与 `thor_export_step` 会如实返回 `KICAD_MISSING`，而不是崩溃或编造版本。`thor_lint_bom` 不依赖 KiCad，用于验证完整的 JSON → Python → JSON 闭环。
+
+> `thor_export_step` 的 KiCad 分支按 `kicad-cli pcb export step --output <out> <board>` 实现，但本机无 KiCad，尚未实机验证；安装 KiCad 后应先跑一次真实验证。
 
 ## 统一证据契约
 
@@ -28,6 +31,19 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 ```
 
 Node 侧的 `parseThorResult` 会校验 `passed` / `tool` / `library_version` / `evidence` / `errors` / `details` 的类型；脚本输出不合契约时工具直接失败，不把脏数据交给 Heimdall。
+
+## 事件回流
+
+每次工具执行后发布 `hermod/executor-result`：
+
+```ts
+{
+  at, executor: 'thor', tool, passed,
+  library_version, errors, evidence, details
+}
+```
+
+Kvasir 监听该事件，把失败压缩成 B 级“症状 → 根因 → 对策”留痕。
 
 ## 子进程管理
 
@@ -61,12 +77,11 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消，以及 BOM 校验的成功/失败路径。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。
 
 ## 本地挂载到 DSH
 
 ```yaml
-# /tmp/hermod.cordis.yml
 - insert:
     - id: hermod-thor
       name: '/absolute/path/to/dsh-hermod-thor/lib/index.js'
@@ -80,6 +95,5 @@ npx @deepseek-ai/dsh@0.2.2-rc.5 --profile web --patch /tmp/hermod.cordis.yml --n
 
 ## 后续
 
-- 接入 `kicad-cli sch erc` / `drc` / `export bom` / `export step`；
-- 增加原理图与 STEP 导出的结构化产物路径；
-- 将 STEP 输出交给 Magni 做干涉检查（Milestone 3）。
+- 安装 KiCad 后实机验证 `thor_export_step`，并补齐 ERC/DRC/BOM 导出；
+- 将 STEP 输出交给 Magni 做真实几何干涉检查。

@@ -13,6 +13,8 @@ import type { PythonRunner } from './python-runner.js'
 
 export interface ThorToolDeps {
   runner: PythonRunner
+  /** Kvasir consumes `hermod/executor-result`; absent in unit tests. */
+  onResult?: (result: ThorResult) => void
 }
 
 const THOR_RESULT_SCHEMA = {
@@ -80,14 +82,18 @@ async function runScript(
   if (!result.ok) {
     // Cancellation belongs to the DSH pipeline, not to a domain result.
     if (result.code === 'ABORTED') exec.signal.throwIfAborted()
-    return runnerFailureResult(
+    const failure = runnerFailureResult(
       tool,
       result.code,
       result.message,
       result.stderr.length > 0 ? result.stderr : undefined,
     )
+    deps.onResult?.(failure)
+    return failure
   }
-  return parseThorResult(result.value)
+  const parsed = parseThorResult(result.value)
+  deps.onResult?.(parsed)
+  return parsed
 }
 
 export function createCheckEnvironmentTool(deps: ThorToolDeps): ToolDefinition {
@@ -102,6 +108,41 @@ export function createCheckEnvironmentTool(deps: ThorToolDeps): ToolDefinition {
     },
     async execute(_args, exec) {
       return runScript(deps, 'thor_check_environment', 'env_probe.py', {}, exec)
+    },
+  })
+}
+
+export function createExportStepTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_export_step',
+    description:
+      'Export a KiCad PCB to STEP through kicad-cli. When KiCad is missing, returns structured KICAD_MISSING evidence instead of guessing; input and export failures are structured errors too.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_pcb project.',
+      },
+      outputPath: {
+        type: 'string',
+        description: 'Optional STEP output path; defaults beside the project.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return runScript(
+        deps,
+        'thor_export_step',
+        'export_step.py',
+        {
+          projectPath: args.projectPath,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+        },
+        exec,
+      )
     },
   })
 }
