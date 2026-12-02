@@ -8,3 +8,4 @@ __pycache__/
 *.kicad_prl
 *.erc.json
 *.drc.json
+*.tgz

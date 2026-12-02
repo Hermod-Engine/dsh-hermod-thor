@@ -2,7 +2,7 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
-## 当前状态（Milestone 4-B2）
+## 当前状态（Milestone 8）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -11,6 +11,8 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_export_step` | 调用 `kicad-cli pcb export step` 导出 STEP；KiCad 缺失时返回结构化 `KICAD_MISSING` | KiCad（可选） |
 | `thor_run_erc` | 运行 `kicad-cli sch erc --format json`，返回错误/警告计数与逐条违规证据 | KiCad（可选） |
 | `thor_run_drc` | 运行 `kicad-cli pcb drc --format json`，包含未连接项与原理图一致性 | KiCad（可选） |
+| `thor_export_bom` | 调用 `kicad-cli sch export bom` 导出 CSV 并解析为逐行 BOM | KiCad（可选） |
+| `thor_export_netlist` | 调用 `kicad-cli sch export netlist` 导出网表（sexpr/xml/spice 等 8 种格式） | KiCad（可选） |
 
 本机已安装 KiCad 10.0.8（`/Applications/KiCad/KiCad.app`），`thor_check_environment` 报告真实版本，`thor_export_step` 已用最小 `.kicad_pcb` 实机导出 STEP（板体 612 mm³）。KiCad 缺失时仍会返回结构化 `KICAD_MISSING`，不会崩溃。
 
@@ -39,6 +41,28 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。报告路径默认与项目同目录，也可用 `outputPath` 指定。
 
+## BOM / 网表导出
+
+`thor_export_bom` 调用 `kicad-cli sch export bom`，默认字段为 `Reference,Value,Footprint,QUANTITY`（标签 `Refs,Value,Footprint,Qty`），支持 `excludeDnp`，并用 `csv.DictReader` 把 CSV 解析成 `rows`：
+
+```json
+{
+  "passed": true,
+  "tool": "thor_export_bom",
+  "library_version": "hermod-thor-export-bom@0.1.0",
+  "evidence": [{ "kind": "bom", "detail": "/tmp/bom.csv (81 bytes)" }],
+  "errors": [],
+  "details": {
+    "rowCount": 1,
+    "rows": [{ "Refs": "R1", "Value": "10k", "Footprint": "Resistor_SMD:R_0603_1608Metric", "Qty": "1" }],
+    "columns": ["Refs", "Value", "Footprint", "Qty"],
+    "resolvedOutputPath": "/tmp/bom.csv"
+  }
+}
+```
+
+`thor_export_netlist` 支持 `kicadsexpr` / `kicadxml` / `cadstar` / `orcadpcb2` / `spice` / `spicemodel` / `pads` / `allegro`，返回 `format`、`lineCount` 与 `bytes`。两个工具在 KiCad 缺失时都返回结构化 `KICAD_MISSING`，输入缺失返回 `INPUT_NOT_FOUND`，导出失败返回 `BOM_EXPORT_FAILED` / `NETLIST_EXPORT_FAILED`，不会崩溃。导出的 BOM 可直接交给 `thor_lint_bom` 做位号/MPN/数量校验。
+
 ## 服务契约
 
 插件通过 `ctx.provide('hermodElectrical', new ThorService(runner, onResult))` 暴露执行器能力，供 Heimdall 的 `stageEvidence` 调用：
@@ -50,6 +74,8 @@ interface ThorService {
   exportStep({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
   runErc({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
   runDrc({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
+  exportBom({ projectPath, outputPath?, fields?, labels?, excludeDnp?, kicadCliPath? }, signal): Promise<ThorResult>
+  exportNetlist({ projectPath, outputPath?, format?, kicadCliPath? }, signal): Promise<ThorResult>
 }
 ```
 
@@ -118,7 +144,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）与 DRC 错误夹具（短路 → `DRC_ERROR`）；无 KiCad 环境自动跳过。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`），以及 BOM（1 行、`R1`/`Qty=1`）与 `kicadsexpr` 网表导出；无 KiCad 环境自动跳过。
 
 ## 本地挂载到 DSH
 
@@ -131,11 +157,11 @@ pnpm build
 ```
 
 ```sh
-npx @deepseek-ai/dsh@0.2.2-rc.5 --profile web --patch /tmp/hermod.cordis.yml --no-open
+npx @deepseek-ai/dsh@0.2.2-rc.5 --patch /tmp/hermod.cordis.yml --profile web --no-open
 ```
 
 ## 后续
 
-- 增加 KiCad BOM 导出（`kicad-cli sch export bom`）并与 `thor_lint_bom` 串联；
 - 在 STEP 导出中加入 3D 模型目录探测，覆盖带器件模型的整板装配；
+- 增加 BOM 与网表导出的真实 DSH 端到端回归（当前已在真实 DSH 中人工验证一次）；
 - STEP 已可交给 Magni 的 `magni_geometry_check` 做 BRep 几何/干涉检查。
