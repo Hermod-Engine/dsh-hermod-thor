@@ -9,6 +9,7 @@ designators by their `<desc>` text.
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -27,6 +28,8 @@ KICAD_CLI_CANDIDATES = (
 MAX_NETS = 400
 MAX_COMPONENTS = 400
 MAX_PAGES = 20
+MAX_WIRES = 2000
+COORD_EPS = 0.01
 
 
 def emit(passed, evidence, errors, details):
@@ -140,8 +143,7 @@ def scalar(node):
     return None
 
 
-def parse_netlist(text):
-    document = parse_sexpr(text)
+def parse_netlist(document):
     components_node = child(document, "components")
     components = []
     for comp in children(components_node or [], "comp"):
@@ -174,6 +176,282 @@ def parse_netlist(text):
             }
         )
     return components, nets
+
+
+
+def atom_float(node, index):
+    if not isinstance(node, list) or len(node) <= index:
+        return None
+    try:
+        return float(node[index])
+    except (TypeError, ValueError):
+        return None
+
+
+def collect_lib_pins(document):
+    result = {}
+    lib_symbols = child(document, "lib_symbols")
+    for symbol in children(lib_symbols or [], "symbol"):
+        lib_id = symbol[1] if len(symbol) > 1 and isinstance(symbol[1], str) else None
+        if lib_id is None:
+            continue
+        pins = []
+
+        def walk(node):
+            for sub in children(node, "symbol"):
+                walk(sub)
+            for pin in children(node, "pin"):
+                at = child(pin, "at")
+                number = scalar(child(pin, "number"))
+                x = atom_float(at, 1)
+                y = atom_float(at, 2)
+                if isinstance(number, str) and x is not None and y is not None:
+                    pins.append((number, x, y))
+
+        walk(symbol)
+        result[lib_id] = pins
+    return result
+
+
+def property_value(symbol, name):
+    for prop in children(symbol, "property"):
+        if len(prop) > 2 and prop[1] == name and isinstance(prop[2], str):
+            return prop[2]
+    return None
+
+
+def instance_pins(document):
+    lib_pins = collect_lib_pins(document)
+    pins = []
+    for symbol in children(document, "symbol"):
+        lib_id = scalar(child(symbol, "lib_id"))
+        at = child(symbol, "at")
+        sx = atom_float(at, 1)
+        sy = atom_float(at, 2)
+        angle = atom_float(at, 3) or 0.0
+        if lib_id is None or sx is None or sy is None:
+            continue
+        mirror_node = child(symbol, "mirror")
+        mirror = (
+            mirror_node[1]
+            if mirror_node is not None and len(mirror_node) > 1 and isinstance(mirror_node[1], str)
+            else None
+        )
+        reference = property_value(symbol, "Reference")
+        if reference is None:
+            instances = child(symbol, "instances")
+            for project in children(instances or [], "project"):
+                for path in children(project, "path"):
+                    ref = scalar(child(path, "reference"))
+                    if isinstance(ref, str):
+                        reference = ref
+                        break
+        if reference is None:
+            continue
+        theta = math.radians(angle)
+        cos = math.cos(theta)
+        sin = math.sin(theta)
+        for number, px, py in lib_pins.get(lib_id, []):
+            mx, my = px, py
+            if mirror == "x":
+                my = -my
+            elif mirror == "y":
+                mx = -mx
+            rx = mx * cos - my * sin
+            ry = mx * sin + my * cos
+            pins.append(
+                {
+                    "ref": reference,
+                    "pin": number,
+                    "x": round(sx + rx, 4),
+                    "y": round(sy - ry, 4),
+                }
+            )
+    return pins
+
+
+class UnionFind:
+    def __init__(self):
+        self.parent = {}
+
+    def add(self, key):
+        self.parent.setdefault(key, key)
+
+    def find(self, key):
+        root = key
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[key] != root:
+            self.parent[key], key = root, self.parent[key]
+        return root
+
+    def union(self, left, right):
+        left_root = self.find(left)
+        right_root = self.find(right)
+        if left_root != right_root:
+            self.parent[right_root] = left_root
+
+
+def point_key(x, y):
+    return (round(x, 3), round(y, 3))
+
+
+def point_on_segment(point, start, end):
+    px, py = point
+    x1, y1 = start
+    x2, y2 = end
+    dx = x2 - x1
+    dy = y2 - y1
+    length_sq = dx * dx + dy * dy
+    if length_sq == 0:
+        return math.hypot(px - x1, py - y1) <= COORD_EPS, 0.0
+    t = ((px - x1) * dx + (py - y1) * dy) / length_sq
+    if t < -1e-6 or t > 1 + 1e-6:
+        return False, 0.0
+    cx = x1 + t * dx
+    cy = y1 + t * dy
+    return math.hypot(px - cx, py - cy) <= COORD_EPS, min(1.0, max(0.0, t))
+
+
+def extract_geometry(document, nets):
+    pins = instance_pins(document)
+    wires = []
+    for wire in children(document, "wire"):
+        pts = child(wire, "pts")
+        coordinates = children(pts or [], "xy")
+        if len(coordinates) < 2:
+            continue
+        start = (atom_float(coordinates[0], 1), atom_float(coordinates[0], 2))
+        end = (atom_float(coordinates[1], 1), atom_float(coordinates[1], 2))
+        if None in start or None in end:
+            continue
+        wires.append((start, end))
+
+    junctions = []
+    for junction in children(document, "junction"):
+        at = child(junction, "at")
+        x = atom_float(at, 1)
+        y = atom_float(at, 2)
+        if x is not None and y is not None:
+            junctions.append((x, y))
+
+    labels = []
+    for head in ("label", "global_label", "hierarchical_label"):
+        for node in children(document, head):
+            name = node[1] if len(node) > 1 and isinstance(node[1], str) else None
+            at = child(node, "at")
+            x = atom_float(at, 1)
+            y = atom_float(at, 2)
+            if name and x is not None and y is not None:
+                labels.append({"name": name, "x": x, "y": y})
+
+    uf = UnionFind()
+    attachment_points = [(pin["x"], pin["y"]) for pin in pins]
+    attachment_points.extend((label["x"], label["y"]) for label in labels)
+    attachment_points.extend(junctions)
+    for start, end in wires:
+        attachment_points.extend((start, end))
+    for x, y in attachment_points:
+        uf.add(point_key(x, y))
+
+    split_segments = []
+    for start, end in wires:
+        ts = [0.0, 1.0]
+        for point in attachment_points:
+            on_segment, t = point_on_segment(point, start, end)
+            if on_segment and 0.0 < t < 1.0:
+                ts.append(t)
+        ts = sorted({round(t, 6) for t in ts})
+        for left, right in zip(ts, ts[1:]):
+            if right - left < 1e-9:
+                continue
+            p1 = (start[0] + (end[0] - start[0]) * left, start[1] + (end[1] - start[1]) * left)
+            p2 = (start[0] + (end[0] - start[0]) * right, start[1] + (end[1] - start[1]) * right)
+            uf.union(point_key(p1[0], p1[1]), point_key(p2[0], p2[1]))
+            split_segments.append((p1, p2))
+
+    group_pins = {}
+    for pin in pins:
+        root = uf.find(point_key(pin["x"], pin["y"]))
+        group_pins.setdefault(root, set()).add((pin["ref"], pin["pin"]))
+    group_labels = {}
+    for label in labels:
+        root = uf.find(point_key(label["x"], label["y"]))
+        group_labels.setdefault(root, set()).add(label["name"])
+
+    net_by_nodes = {}
+    net_by_name = {}
+    for net in nets:
+        node_set = frozenset(
+            (node.get("ref"), node.get("pin"))
+            for node in net.get("nodes", [])
+            if node.get("ref") is not None and node.get("pin") is not None
+        )
+        if node_set:
+            net_by_nodes.setdefault(node_set, net)
+        name = net.get("name")
+        if isinstance(name, str):
+            net_by_name.setdefault(name, net)
+
+    cache = {}
+
+    def net_for_group(root):
+        if root in cache:
+            return cache[root]
+        node_set = frozenset(group_pins.get(root, set()))
+        if node_set and node_set in net_by_nodes:
+            cache[root] = net_by_nodes[node_set]
+            return cache[root]
+        for name in group_labels.get(root, set()):
+            if name in net_by_name:
+                cache[root] = net_by_name[name]
+                return cache[root]
+        best = None
+        best_hits = 0
+        if node_set:
+            for candidate_set, net in net_by_nodes.items():
+                if not node_set <= candidate_set:
+                    continue
+                hits = len(node_set & candidate_set)
+                if hits > best_hits:
+                    best = net
+                    best_hits = hits
+        cache[root] = best
+        return best
+
+    wire_out = []
+    for p1, p2 in split_segments:
+        root = uf.find(point_key(p1[0], p1[1]))
+        net = net_for_group(root)
+        wire_out.append(
+            {
+                "code": net.get("code") if net else "",
+                "name": net.get("name") if net else "",
+                "x1": round(p1[0], 4),
+                "y1": round(p1[1], 4),
+                "x2": round(p2[0], 4),
+                "y2": round(p2[1], 4),
+            }
+        )
+
+    pin_out = []
+    for pin in pins:
+        root = uf.find(point_key(pin["x"], pin["y"]))
+        net = net_for_group(root)
+        pin_out.append(
+            {
+                **pin,
+                "netCode": net.get("code") if net else "",
+                "netName": net.get("name") if net else "",
+            }
+        )
+
+    return {
+        "wires": wire_out[:MAX_WIRES],
+        "pins": pin_out[:MAX_WIRES],
+        "wireCount": len(wire_out),
+        "geometryTruncated": len(wire_out) > MAX_WIRES or len(pin_out) > MAX_WIRES,
+    }
 
 
 def render_output_dir(project_path):
@@ -374,7 +652,8 @@ def main() -> int:
 
     try:
         with open(netlist_path, "r", encoding="utf-8", errors="replace") as handle:
-            components, nets = parse_netlist(handle.read())
+            netlist_document = parse_sexpr(handle.read())
+        components, nets = parse_netlist(netlist_document)
     except Exception as exc:  # noqa: BLE001
         emit(
             False,
@@ -391,6 +670,24 @@ def main() -> int:
     details["components"] = components[:MAX_COMPONENTS]
     details["nets"] = nets[:MAX_NETS]
     details["truncated"] = truncated
+
+    try:
+        with open(project_path, "r", encoding="utf-8", errors="replace") as handle:
+            schematic_document = parse_sexpr(handle.read())
+        geometry = extract_geometry(schematic_document, nets)
+    except Exception as exc:  # noqa: BLE001
+        emit(
+            False,
+            [{"kind": "schematic", "detail": f"schematic geometry parse failed: {exc}"}],
+            [{"code": "SCHEMATIC_PARSE_FAILED", "message": str(exc)}],
+            details,
+        )
+        return 0
+
+    details["wires"] = geometry["wires"]
+    details["pins"] = geometry["pins"]
+    details["wireCount"] = geometry["wireCount"]
+    details["geometryTruncated"] = geometry["geometryTruncated"]
 
     emit(
         True,

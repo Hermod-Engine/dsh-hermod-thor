@@ -8,6 +8,7 @@ reported as evidence only.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -64,17 +65,67 @@ def command_for(kind, cli, output, project):
     return [cli, "pcb", "drc", "--format", "json", "--severity-all", "--output", output, project]
 
 
+REF_PATTERN = re.compile(r"\b[A-Z]{1,4}\d+\b")
+NET_PATTERN = re.compile(r"\[([^\[\],]+)\]")
+
+
+def refs_from_text(text):
+    if not isinstance(text, str):
+        return []
+    return sorted(set(REF_PATTERN.findall(text)))
+
+
+def nets_from_text(text):
+    if not isinstance(text, str):
+        return []
+    nets = []
+    for match in NET_PATTERN.findall(text):
+        value = match.strip()
+        if value and " " not in value:
+            nets.append(value)
+    return sorted(set(nets))
+
+
+def normalize_items(raw_items):
+    items = []
+    refs = set()
+    nets = set()
+    if not isinstance(raw_items, list):
+        return items, sorted(refs), sorted(nets)
+    for item in raw_items:
+        if not isinstance(item, dict):
+            items.append(item)
+            continue
+        description = item.get("description", "")
+        item_refs = refs_from_text(description) or refs_from_text(item.get("refDes"))
+        item_nets = nets_from_text(description)
+        refs.update(item_refs)
+        nets.update(item_nets)
+        enriched = dict(item)
+        if item_refs:
+            enriched["refs"] = item_refs
+        if item_nets:
+            enriched["nets"] = item_nets
+        items.append(enriched)
+    return items, sorted(refs), sorted(nets)
+
+
 def normalize_violation(kind, raw, index):
     severity = raw.get("severity", "unknown") if isinstance(raw, dict) else "unknown"
     violation_type = raw.get("type", "unknown") if isinstance(raw, dict) else "unknown"
     description = raw.get("description", "") if isinstance(raw, dict) else str(raw)
+    items, refs, nets = normalize_items(raw.get("items", []) if isinstance(raw, dict) else [])
+    refs = sorted(set(refs) | set(refs_from_text(description)))
+    nets = sorted(set(nets) | set(nets_from_text(description)))
     return {
         "kind": kind,
         "index": index,
         "severity": severity,
         "type": violation_type,
         "description": description,
-        "items": raw.get("items", []) if isinstance(raw, dict) else [],
+        "items": items,
+        "refs": refs,
+        "nets": nets,
     }
 
 
@@ -225,9 +276,19 @@ def main() -> int:
         )
         return 0
 
+    raw_violations = []
+    if kind == "erc":
+        sheets = report.get("sheets", []) or []
+        for sheet in sheets:
+            if not isinstance(sheet, dict):
+                continue
+            for entry in sheet.get("violations", []) or []:
+                raw_violations.append(entry)
+    else:
+        raw_violations = report.get("violations", []) or []
     violations = [
         normalize_violation(kind, entry, index)
-        for index, entry in enumerate(report.get("violations", []) or [])
+        for index, entry in enumerate(raw_violations)
     ]
     unconnected = report.get("unconnected_items", []) or []
     parity = report.get("schematic_parity", []) or []
@@ -241,12 +302,13 @@ def main() -> int:
     for violation in violations:
         if violation["severity"] != "error":
             continue
-        errors.append(
-            {
-                "code": f"{kind.upper()}_ERROR",
-                "message": f"{violation['type']}: {violation['description']}",
-            }
-        )
+        error = {
+            "code": f"{kind.upper()}_ERROR",
+            "message": f"{violation['type']}: {violation['description']}",
+        }
+        if violation["refs"]:
+            error["refDes"] = violation["refs"][0]
+        errors.append(error)
     if unconnected:
         errors.append(
             {

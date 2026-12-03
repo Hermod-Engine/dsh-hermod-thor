@@ -40,7 +40,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 }
 ```
 
-通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。报告路径默认与项目同目录，也可用 `outputPath` 指定。
+通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。ERC 报告从所有 `sheets[].violations` 汇总（DRC 从顶层 `violations`）；每条违规归一化 `refs` / `nets`（从 item 描述提取，如 `J1`、`[GND]`，ERC 的引脚类型括号不会误判为网络），错误条目带首个 `refDes`，供画布定位到原理图元件/网络。报告路径默认与项目同目录，也可用 `outputPath` 指定。
 
 ## BOM / 网表导出
 
@@ -64,7 +64,9 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 `thor_export_netlist` 支持 `kicadsexpr` / `kicadxml` / `cadstar` / `orcadpcb2` / `spice` / `spicemodel` / `pads` / `allegro`，返回 `format`、`lineCount` 与 `bytes`。两个工具在 KiCad 缺失时都返回结构化 `KICAD_MISSING`，输入缺失返回 `INPUT_NOT_FOUND`，导出失败返回 `BOM_EXPORT_FAILED` / `NETLIST_EXPORT_FAILED`，不会崩溃。导出的 BOM 可直接交给 `thor_lint_bom` 做位号/MPN/数量校验。
 
-`thor_export_schematic` 先调用 `kicad-cli sch export svg --exclude-drawing-sheet --no-background-color`（输出为目录，文件名为 `<stem>.svg`），再用 `kicad-cli sch export netlist --format kicadsexpr` 导出并解析网表，返回 `svgPath` / `svgBytes` / `pages`、`components`、`nets`（`code` / `name` / `class` / `nodes[{ref,pin,pintype}]`）以及 `componentCount` / `netCount` / `truncated`。默认输出到确定性的临时目录 `<tmp>/hermod-schematic/<stem>-<pathHash>`。KiCad 10 的 SVG **不携带网络或元件 id**（文本被描边为路径，原文保存在 `<desc>` 中），因此画布的高亮以网表为依据、通过 `<desc>` 文本反查参考位号；网络几何本身无法从 SVG 精确着色。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`。
+`thor_export_schematic` 先调用 `kicad-cli sch export svg --exclude-drawing-sheet --no-background-color`（输出为目录，文件名为 `<stem>.svg`），再用 `kicad-cli sch export netlist --format kicadsexpr` 导出并解析网表，返回 `svgPath` / `svgBytes` / `pages`、`components`、`nets`（`code` / `name` / `class` / `nodes[{ref,pin,pintype}]`）以及 `componentCount` / `netCount` / `truncated`。默认输出到确定性的临时目录 `<tmp>/hermod-schematic/<stem>-<pathHash>`。
+
+同时解析源 `.kicad_sch` 的几何连通性：读取 `lib_symbols` 引脚偏移、符号实例的 `at`/`mirror`、导线、结点与标签，按坐标连通性把线段/引脚/标签并查集分组，再与网表节点集合匹配，返回 `wires[{code,name,x1,y1,x2,y2}]`、`pins[{ref,pin,x,y,netCode,netName}]`、`wireCount` 与 `geometryTruncated`（导线/引脚各截断 2000 条）。坐标与 KiCad SVG 的导线路径一致（mm），画布据此把网络高亮扩展到导线；KiCad SVG 本身仍不携带网络 id，`<desc>` 参考位号匹配保留为元件级高亮。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`、`SCHEMATIC_PARSE_FAILED`。
 
 ## 服务契约
 

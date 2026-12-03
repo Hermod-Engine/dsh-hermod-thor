@@ -18,6 +18,9 @@ const DRC_ERROR_FIXTURE = fileURLToPath(
   new URL('./fixtures/hermod-board-drc-error.kicad_pcb', import.meta.url),
 )
 const BOM_FIXTURE = fileURLToPath(new URL('./fixtures/hermod-bom.kicad_sch', import.meta.url))
+const CONNECTED_FIXTURE = fileURLToPath(
+  new URL('./fixtures/hermod-connected.kicad_sch', import.meta.url),
+)
 const KICAD_CLI = [
   '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',
   '/opt/homebrew/bin/kicad-cli',
@@ -243,8 +246,16 @@ describe('thor tools', () => {
     expect(result.passed).toBe(false)
     const errorCodes = result.errors.map((error) => error.code)
     expect(errorCodes).toContain('DRC_ERROR')
-    const details = result.details as { counts: { error: number } }
+    const details = result.details as {
+      counts: { error: number }
+      violations: { refs: string[]; nets: string[] }[]
+    }
     expect(details.counts.error).toBeGreaterThanOrEqual(2)
+    expect(details.violations.some((violation) => violation.refs.includes('J1'))).toBe(true)
+    expect(details.violations.flatMap((violation) => violation.nets)).toEqual(
+      expect.arrayContaining(['GND', 'VCC']),
+    )
+    expect(result.errors.some((error) => error.refDes !== undefined)).toBe(true)
   })
 
   itKicad('exports a parsed BOM and a schematic netlist', async () => {
@@ -313,6 +324,48 @@ describe('thor tools', () => {
     expect(details.nets).toHaveLength(2)
     expect(details.nets[0]?.nodes[0]?.ref).toBe('R1')
     expect(readFileSync(details.svgPath, 'utf8')).toContain('<desc>R1</desc>')
+  })
+
+  itKicad('maps schematic wires and pins to nets and extracts ERC refs', async () => {
+    const { tools } = setup()
+    const outDir = mkdtempSync(join(tmpdir(), 'thor-connected-'))
+
+    const exportTool = tools.find((entry) => entry.name === 'thor_export_schematic')
+    const schematic = await execute(exportTool, {
+      projectPath: CONNECTED_FIXTURE,
+      outputDir: join(outDir, 'schematic'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(schematic.passed).toBe(true)
+    const details = schematic.details as {
+      wireCount: number
+      wires: { code: string; name: string; x1: number; y1: number; x2: number; y2: number }[]
+      pins: { ref: string; pin: string; netName: string }[]
+    }
+    expect(details.wireCount).toBe(1)
+    expect(details.wires[0]).toMatchObject({
+      code: '1',
+      name: 'Net-(R1-Pad1)',
+      x1: 100,
+      y1: 96.19,
+      x2: 110,
+      y2: 96.19,
+    })
+    expect(
+      details.pins.find((pin) => pin.ref === 'R1' && pin.pin === '1')?.netName,
+    ).toBe('Net-(R1-Pad1)')
+
+    const ercTool = tools.find((entry) => entry.name === 'thor_run_erc')
+    const erc = await execute(ercTool, {
+      projectPath: CONNECTED_FIXTURE,
+      outputPath: join(outDir, 'erc.json'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(erc.passed).toBe(false)
+    const ercDetails = erc.details as { violations: { refs: string[] }[] }
+    const refs = ercDetails.violations.flatMap((violation) => violation.refs)
+    expect(refs).toEqual(expect.arrayContaining(['R1', 'R2']))
+    expect(erc.errors.some((error) => error.refDes !== undefined)).toBe(true)
   })
 
   it('returns INPUT_NOT_FOUND for a missing ERC schematic', async () => {
