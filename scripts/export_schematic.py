@@ -248,6 +248,12 @@ def instance_pins(document):
                         break
         if reference is None:
             continue
+        pin_uuids = {}
+        for pin_node in children(symbol, "pin"):
+            number = scalar(pin_node)
+            uuid = scalar(child(pin_node, "uuid"))
+            if isinstance(number, str) and isinstance(uuid, str):
+                pin_uuids[number] = uuid
         theta = math.radians(angle)
         cos = math.cos(theta)
         sin = math.sin(theta)
@@ -265,6 +271,7 @@ def instance_pins(document):
                     "pin": number,
                     "x": round(sx + rx, 4),
                     "y": round(sy - ry, 4),
+                    "uuid": pin_uuids.get(number, ""),
                 }
             )
     return pins

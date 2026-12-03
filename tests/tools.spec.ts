@@ -17,6 +17,9 @@ const SCHEMATIC_FIXTURE = fileURLToPath(
 const DRC_ERROR_FIXTURE = fileURLToPath(
   new URL('./fixtures/hermod-board-drc-error.kicad_pcb', import.meta.url),
 )
+const DRC_UUID_FIXTURE = fileURLToPath(
+  new URL('./fixtures/hermod-board-uuid.kicad_pcb', import.meta.url),
+)
 const BOM_FIXTURE = fileURLToPath(new URL('./fixtures/hermod-bom.kicad_sch', import.meta.url))
 const CONNECTED_FIXTURE = fileURLToPath(
   new URL('./fixtures/hermod-connected.kicad_sch', import.meta.url),
@@ -248,7 +251,12 @@ describe('thor tools', () => {
     expect(errorCodes).toContain('DRC_ERROR')
     const details = result.details as {
       counts: { error: number }
-      violations: { refs: string[]; nets: string[] }[]
+      pcbMapping: { pads: number; padsWithUuid: number }
+      violations: {
+        refs: string[]
+        nets: string[]
+        items: { ref?: string; pin?: string; net?: string }[]
+      }[]
     }
     expect(details.counts.error).toBeGreaterThanOrEqual(2)
     expect(details.violations.some((violation) => violation.refs.includes('J1'))).toBe(true)
@@ -256,6 +264,58 @@ describe('thor tools', () => {
       expect.arrayContaining(['GND', 'VCC']),
     )
     expect(result.errors.some((error) => error.refDes !== undefined)).toBe(true)
+    expect(details.pcbMapping).toMatchObject({ pads: 2, padsWithUuid: 0 })
+    const mappedItems = details.violations.flatMap((violation) => violation.items)
+    expect(mappedItems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: 'J1', pin: '1', net: 'GND' }),
+        expect.objectContaining({ ref: 'J2', pin: '1', net: 'VCC' }),
+      ]),
+    )
+  })
+
+  itKicad('maps DRC pad UUIDs back to schematic refs and pins', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_run_drc')
+    const result = await execute(tool, {
+      projectPath: DRC_UUID_FIXTURE,
+      outputPath: join(mkdtempSync(join(tmpdir(), 'thor-check-')), 'drc.json'),
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(false)
+    const details = result.details as {
+      pcbMapping: { pads: number; padsWithUuid: number; footprintsWithUuid: number }
+      violations: {
+        items: { uuid?: string; ref?: string; pin?: string; net?: string }[]
+      }[]
+    }
+    expect(details.pcbMapping).toMatchObject({
+      pads: 2,
+      padsWithUuid: 2,
+      footprintsWithUuid: 2,
+    })
+    const items = details.violations.flatMap((violation) => violation.items)
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          uuid: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          refs: ['J1'],
+          nets: ['GND'],
+          ref: 'J1',
+          pin: '1',
+          net: 'GND',
+        }),
+        expect.objectContaining({
+          uuid: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          refs: ['J2'],
+          nets: ['VCC'],
+          ref: 'J2',
+          pin: '1',
+          net: 'VCC',
+        }),
+      ]),
+    )
   })
 
   itKicad('exports a parsed BOM and a schematic netlist', async () => {

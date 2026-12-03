@@ -7,6 +7,7 @@ reported as evidence only.
 """
 
 import json
+import math
 import os
 import re
 import shutil
@@ -86,7 +87,181 @@ def nets_from_text(text):
     return sorted(set(nets))
 
 
-def normalize_items(raw_items):
+
+def tokenize_sexpr(text):
+    tokens = []
+    index = 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char.isspace():
+            index += 1
+            continue
+        if char in "()":
+            tokens.append(char)
+            index += 1
+            continue
+        if char == '"':
+            index += 1
+            buffer = []
+            while index < length and text[index] != '"':
+                if text[index] == "\\" and index + 1 < length:
+                    buffer.append(text[index + 1])
+                    index += 2
+                else:
+                    buffer.append(text[index])
+                    index += 1
+            index += 1
+            tokens.append("".join(buffer))
+            continue
+        buffer = []
+        while index < length and not text[index].isspace() and text[index] not in "()":
+            buffer.append(text[index])
+            index += 1
+        tokens.append("".join(buffer))
+    return tokens
+
+
+def parse_sexpr(text):
+    tokens = tokenize_sexpr(text)
+    position = 0
+
+    def read():
+        nonlocal position
+        token = tokens[position]
+        position += 1
+        if token == "(":
+            items = []
+            while position < len(tokens) and tokens[position] != ")":
+                items.append(read())
+            position += 1
+            return items
+        return token
+
+    if not tokens:
+        raise ValueError("empty s-expression")
+    return read()
+
+
+def child(node, head):
+    if not isinstance(node, list):
+        return None
+    for item in node:
+        if isinstance(item, list) and item and item[0] == head:
+            return item
+    return None
+
+
+def children(node, head):
+    if not isinstance(node, list):
+        return []
+    return [item for item in node if isinstance(item, list) and item and item[0] == head]
+
+
+def scalar(node):
+    if isinstance(node, list) and len(node) > 1 and isinstance(node[1], str):
+        return node[1]
+    return None
+
+
+def atom_float(node, index):
+    if not isinstance(node, list) or len(node) <= index:
+        return None
+    try:
+        return float(node[index])
+    except (TypeError, ValueError):
+        return None
+
+
+def property_value(node, name):
+    for prop in children(node, "property"):
+        if len(prop) > 2 and prop[1] == name and isinstance(prop[2], str):
+            return prop[2]
+    return None
+
+
+def parse_pcb(path):
+    maps = {"padsByUuid": {}, "footprintsByUuid": {}, "pads": []}
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            document = parse_sexpr(handle.read())
+    except Exception:  # noqa: BLE001 - DRC still works without pad mapping
+        return maps
+    for footprint in children(document, "footprint"):
+        reference = property_value(footprint, "Reference")
+        if reference is None:
+            for text_node in children(footprint, "fp_text"):
+                if len(text_node) > 2 and text_node[1] == "reference" and isinstance(text_node[2], str):
+                    reference = text_node[2]
+        at = child(footprint, "at")
+        fx = atom_float(at, 1)
+        fy = atom_float(at, 2)
+        angle = atom_float(at, 3) or 0.0
+        footprint_uuid = scalar(child(footprint, "uuid"))
+        if reference is not None and footprint_uuid is not None:
+            maps["footprintsByUuid"][footprint_uuid] = reference
+        if reference is None or fx is None or fy is None:
+            continue
+        theta = math.radians(angle)
+        cos = math.cos(theta)
+        sin = math.sin(theta)
+        for pad in children(footprint, "pad"):
+            number = scalar(pad)
+            pad_at = child(pad, "at")
+            dx = atom_float(pad_at, 1) or 0.0
+            dy = atom_float(pad_at, 2) or 0.0
+            net_node = child(pad, "net")
+            net = (
+                net_node[2]
+                if net_node is not None
+                and len(net_node) > 2
+                and isinstance(net_node[2], str)
+                else None
+            )
+            pad_uuid = scalar(child(pad, "uuid"))
+            entry = {
+                "ref": reference,
+                "pin": number,
+                "net": net,
+                "x": round(fx + dx * cos - dy * sin, 4),
+                "y": round(fy + dx * sin + dy * cos, 4),
+            }
+            maps["pads"].append(entry)
+            if pad_uuid is not None:
+                maps["padsByUuid"][pad_uuid] = entry
+    return maps
+
+
+def map_pcb_item(item, pcb):
+    if pcb is None or not isinstance(item, dict):
+        return None
+    uuid = item.get("uuid")
+    if isinstance(uuid, str):
+        pad = pcb["padsByUuid"].get(uuid)
+        if pad is not None:
+            return pad
+        reference = pcb["footprintsByUuid"].get(uuid)
+        if reference is not None:
+            return {"ref": reference, "pin": None, "net": None}
+    pos = item.get("pos")
+    if not isinstance(pos, dict):
+        return None
+    x = pos.get("x")
+    y = pos.get("y")
+    if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+        return None
+    candidates = [
+        pad
+        for pad in pcb["pads"]
+        if math.hypot(pad["x"] - x, pad["y"] - y) <= 0.05
+    ]
+    if not candidates:
+        return None
+    item_nets = set(nets_from_text(item.get("description", "")))
+    preferred = [pad for pad in candidates if pad.get("net") in item_nets]
+    return (preferred or candidates)[0]
+
+def normalize_items(raw_items, pcb=None):
     items = []
     refs = set()
     nets = set()
@@ -99,6 +274,12 @@ def normalize_items(raw_items):
         description = item.get("description", "")
         item_refs = refs_from_text(description) or refs_from_text(item.get("refDes"))
         item_nets = nets_from_text(description)
+        mapped = map_pcb_item(item, pcb)
+        if mapped is not None:
+            if isinstance(mapped.get("ref"), str):
+                item_refs = sorted(set(item_refs) | {mapped["ref"]})
+            if isinstance(mapped.get("net"), str):
+                item_nets = sorted(set(item_nets) | {mapped["net"]})
         refs.update(item_refs)
         nets.update(item_nets)
         enriched = dict(item)
@@ -106,15 +287,24 @@ def normalize_items(raw_items):
             enriched["refs"] = item_refs
         if item_nets:
             enriched["nets"] = item_nets
+        if mapped is not None:
+            if isinstance(mapped.get("ref"), str):
+                enriched["ref"] = mapped["ref"]
+            if isinstance(mapped.get("pin"), str):
+                enriched["pin"] = mapped["pin"]
+            if isinstance(mapped.get("net"), str):
+                enriched["net"] = mapped["net"]
         items.append(enriched)
     return items, sorted(refs), sorted(nets)
 
 
-def normalize_violation(kind, raw, index):
+def normalize_violation(kind, raw, index, pcb=None):
     severity = raw.get("severity", "unknown") if isinstance(raw, dict) else "unknown"
     violation_type = raw.get("type", "unknown") if isinstance(raw, dict) else "unknown"
     description = raw.get("description", "") if isinstance(raw, dict) else str(raw)
-    items, refs, nets = normalize_items(raw.get("items", []) if isinstance(raw, dict) else [])
+    items, refs, nets = normalize_items(
+        raw.get("items", []) if isinstance(raw, dict) else [], pcb
+    )
     refs = sorted(set(refs) | set(refs_from_text(description)))
     nets = sorted(set(nets) | set(nets_from_text(description)))
     return {
@@ -276,6 +466,7 @@ def main() -> int:
         )
         return 0
 
+    pcb = parse_pcb(project_path) if kind == "drc" else None
     raw_violations = []
     if kind == "erc":
         sheets = report.get("sheets", []) or []
@@ -287,7 +478,7 @@ def main() -> int:
     else:
         raw_violations = report.get("violations", []) or []
     violations = [
-        normalize_violation(kind, entry, index)
+        normalize_violation(kind, entry, index, pcb)
         for index, entry in enumerate(raw_violations)
     ]
     unconnected = report.get("unconnected_items", []) or []
@@ -334,6 +525,12 @@ def main() -> int:
             "reportPath": output_path,
         }
     )
+    if pcb is not None:
+        details["pcbMapping"] = {
+            "pads": len(pcb["pads"]),
+            "padsWithUuid": len(pcb["padsByUuid"]),
+            "footprintsWithUuid": len(pcb["footprintsByUuid"]),
+        }
 
     passed = not errors
     evidence = [

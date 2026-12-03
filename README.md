@@ -40,7 +40,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 }
 ```
 
-通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。ERC 报告从所有 `sheets[].violations` 汇总（DRC 从顶层 `violations`）；每条违规归一化 `refs` / `nets`（从 item 描述提取，如 `J1`、`[GND]`，ERC 的引脚类型括号不会误判为网络），错误条目带首个 `refDes`，供画布定位到原理图元件/网络。报告路径默认与项目同目录，也可用 `outputPath` 指定。
+通过规则：`error` 级违规、未连接项（`DRC_UNCONNECTED`）、原理图一致性问题（`DRC_SCHEMATIC_PARITY`）任一存在即失败；`warning` / `exclusion` 只作为证据返回。ERC 报告从所有 `sheets[].violations` 汇总（DRC 从顶层 `violations`）；每条违规归一化 `refs` / `nets`（从 item 描述提取，如 `J1`、`[GND]`，ERC 的引脚类型括号不会误判为网络），错误条目带首个 `refDes`。DRC 还会解析 `.kicad_pcb` 的封装/焊盘（含 `uuid`），把每个 item 映射到 `ref` / `pin` / `net`：焊盘 UUID 精确匹配优先，文件未写 UUID 时按 0.05 mm 位置 + 网络回退；`details.pcbMapping` 返回 `pads` / `padsWithUuid` / `footprintsWithUuid`。ERC 的 item UUID 与 `.kicad_sch` 引脚 UUID 一致，画布据此收敛到具体引脚。报告路径默认与项目同目录，也可用 `outputPath` 指定。
 
 ## BOM / 网表导出
 
@@ -150,7 +150,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`），以及 BOM（1 行、`R1`/`Qty=1`）与 `kicadsexpr` 网表导出；无 KiCad 环境自动跳过。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）与 `kicadsexpr` 网表导出；无 KiCad 环境自动跳过。
 
 ## 本地挂载到 DSH
 
