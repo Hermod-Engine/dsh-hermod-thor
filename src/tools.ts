@@ -222,6 +222,49 @@ export function createExportNetlistTool(deps: ThorToolDeps): ToolDefinition {
   })
 }
 
+export function createExportPcbTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_export_pcb',
+    description:
+      'Export a KiCad PCB layer drawing to SVG through kicad-cli in single-file mode. Returns the SVG path, byte size, layer list and structured KICAD_MISSING/PCB_NOT_FOUND/PCB_EXPORT_FAILED errors.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_pcb board.',
+      },
+      outputPath: {
+        type: 'string',
+        description: 'Optional SVG output path; defaults beside the board as <board>-pcb.svg.',
+      },
+      layers: {
+        type: 'string',
+        description:
+          'Optional comma-separated KiCad layers; defaults to F.Cu,B.Cu,F.Silkscreen,Edge.Cuts.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.exportPcb(
+        {
+          projectPath: args.projectPath,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.layers === undefined ? {} : { layers: args.layers }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
 export function createExportSchematicTool(deps: ThorToolDeps): ToolDefinition {
   return defineTool({
     name: 'thor_export_schematic',

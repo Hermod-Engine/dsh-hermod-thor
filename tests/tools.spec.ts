@@ -104,6 +104,7 @@ describe('thor tools', () => {
       'thor_check_environment',
       'thor_export_bom',
       'thor_export_netlist',
+      'thor_export_pcb',
       'thor_export_schematic',
       'thor_export_step',
       'thor_lint_bom',
@@ -426,6 +427,53 @@ describe('thor tools', () => {
     const refs = ercDetails.violations.flatMap((violation) => violation.refs)
     expect(refs).toEqual(expect.arrayContaining(['R1', 'R2']))
     expect(erc.errors.some((error) => error.refDes !== undefined)).toBe(true)
+  })
+
+  itKicad('exports a PCB layer SVG when kicad-cli is installed', async () => {
+    const { tools } = setup()
+    const outDir = mkdtempSync(join(tmpdir(), 'thor-pcb-'))
+    const outputPath = join(outDir, 'board-pcb.svg')
+    const tool = tools.find((entry) => entry.name === 'thor_export_pcb')
+
+    const result = await execute(tool, {
+      projectPath: BOARD_FIXTURE,
+      outputPath,
+      layers: 'F.Cu,Edge.Cuts',
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.tool).toBe('thor_export_pcb')
+    const details = result.details as {
+      svgPath: string
+      bytes: number
+      layers: string[]
+      layerCount: number
+    }
+    expect(details.svgPath).toBe(outputPath)
+    expect(details.bytes).toBeGreaterThan(0)
+    expect(details.layers).toEqual(['F.Cu', 'Edge.Cuts'])
+    expect(details.layerCount).toBe(2)
+    expect(existsSync(outputPath)).toBe(true)
+    expect(readFileSync(outputPath, 'utf8')).toContain('<svg')
+  })
+
+  it('returns PCB_NOT_FOUND for a missing board without invoking kicad-cli', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_export_pcb')
+    const result = await execute(tool, { projectPath: '/tmp/hermod-missing.kicad_pcb' })
+
+    expect(result.passed).toBe(false)
+    expect(result.errors[0]?.code).toBe('PCB_NOT_FOUND')
+  })
+
+  it('returns INVALID_INPUT when layers resolve to nothing', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_export_pcb')
+    const result = await execute(tool, { projectPath: BOARD_FIXTURE, layers: ' , ' })
+
+    expect(result.passed).toBe(false)
+    expect(result.errors[0]?.code).toBe('INVALID_INPUT')
   })
 
   it('returns INPUT_NOT_FOUND for a missing ERC schematic', async () => {

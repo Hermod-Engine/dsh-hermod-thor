@@ -2,7 +2,7 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
-## 当前状态（Milestone 8 + 原理图导出）
+## 当前状态（Milestone 16-B：图纸导出）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -14,6 +14,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_export_bom` | 调用 `kicad-cli sch export bom` 导出 CSV 并解析为逐行 BOM | KiCad（可选） |
 | `thor_export_netlist` | 调用 `kicad-cli sch export netlist` 导出网表（sexpr/xml/spice 等 8 种格式） | KiCad（可选） |
 | `thor_export_schematic` | 调用 `kicad-cli sch export svg` 导出原理图，并解析 kicadsexpr 网表为元件/网络数据 | KiCad（可选） |
+| `thor_export_pcb` | 调用 `kicad-cli pcb export svg --mode-single` 导出 PCB 图层图纸；默认 `F.Cu,B.Cu,F.Silkscreen,Edge.Cuts` | KiCad（可选） |
 
 本机已安装 KiCad 10.0.8（`/Applications/KiCad/KiCad.app`），`thor_check_environment` 报告真实版本，`thor_export_step` 已用最小 `.kicad_pcb` 实机导出 STEP（板体 612 mm³）。KiCad 缺失时仍会返回结构化 `KICAD_MISSING`，不会崩溃。
 
@@ -68,6 +69,10 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 同时解析源 `.kicad_sch` 的几何连通性：读取 `lib_symbols` 引脚偏移、符号实例的 `at`/`mirror`、导线、结点与标签，按坐标连通性把线段/引脚/标签并查集分组，再与网表节点集合匹配，返回 `wires[{code,name,x1,y1,x2,y2}]`、`pins[{ref,pin,x,y,netCode,netName}]`、`wireCount` 与 `geometryTruncated`（导线/引脚各截断 2000 条）。坐标与 KiCad SVG 的导线路径一致（mm），画布据此把网络高亮扩展到导线；KiCad SVG 本身仍不携带网络 id，`<desc>` 参考位号匹配保留为元件级高亮。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`、`SCHEMATIC_PARSE_FAILED`。
 
+## PCB 图层图纸
+
+`thor_export_pcb` 用已验证的 `kicad-cli pcb export svg --mode-single --layers <layers> --output <out.svg> <board.kicad_pcb>` 生成单页 PCB 图纸，`layers` 可覆盖默认四层。返回 `details.svgPath` / `bytes` / `layers` / `layerCount` / `resolvedOutputPath`；错误码 `KICAD_MISSING`、`PCB_NOT_FOUND`、`PCB_EXPORT_FAILED`、`INVALID_INPUT`，SVG 上限 16 MB。
+
 ## 服务契约
 
 插件通过 `ctx.provide('hermodElectrical', new ThorService(runner, onResult))` 暴露执行器能力，供 Heimdall 的 `stageEvidence` 调用：
@@ -82,6 +87,7 @@ interface ThorService {
   exportBom({ projectPath, outputPath?, fields?, labels?, excludeDnp?, kicadCliPath? }, signal): Promise<ThorResult>
   exportNetlist({ projectPath, outputPath?, format?, kicadCliPath? }, signal): Promise<ThorResult>
   exportSchematic({ projectPath, outputDir?, kicadCliPath? }, signal): Promise<ThorResult>
+  exportPcb({ projectPath, outputPath?, layers?, kicadCliPath? }, signal): Promise<ThorResult>
 }
 ```
 

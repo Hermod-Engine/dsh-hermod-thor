@@ -47,6 +47,13 @@ export interface ExportSchematicRequest {
   kicadCliPath?: string
 }
 
+export interface ExportPcbRequest {
+  projectPath: string
+  outputPath?: string
+  layers?: string
+  kicadCliPath?: string
+}
+
 export class ThorService {
   readonly #runner: PythonRunner
   readonly #onResult: ((result: ThorResult) => void) | undefined
@@ -137,6 +144,22 @@ export class ThorService {
       'thor_export_netlist',
       'export_netlist.py',
       request,
+      signal,
+    )
+  }
+
+  async exportPcb(request: ExportPcbRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run(
+      'thor_export_pcb',
+      'export_pcb.py',
+      {
+        projectPath: request.projectPath,
+        ...(request.outputPath === undefined ? {} : { outputPath: request.outputPath }),
+        ...(request.layers === undefined ? {} : { layers: request.layers }),
+        ...(request.kicadCliPath === undefined
+          ? {}
+          : { kicadCliPath: request.kicadCliPath }),
+      },
       signal,
     )
   }
