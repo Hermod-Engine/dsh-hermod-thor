@@ -41,6 +41,12 @@ export interface ExportNetlistRequest {
   kicadCliPath?: string
 }
 
+export interface ExportSchematicRequest {
+  projectPath: string
+  outputDir?: string
+  kicadCliPath?: string
+}
+
 export class ThorService {
   readonly #runner: PythonRunner
   readonly #onResult: ((result: ThorResult) => void) | undefined
@@ -130,6 +136,18 @@ export class ThorService {
     return await this.#run(
       'thor_export_netlist',
       'export_netlist.py',
+      request,
+      signal,
+    )
+  }
+
+  async exportSchematic(
+    request: ExportSchematicRequest,
+    signal: AbortSignal,
+  ): Promise<ThorResult> {
+    return await this.#run(
+      'thor_export_schematic',
+      'export_schematic.py',
       request,
       signal,
     )

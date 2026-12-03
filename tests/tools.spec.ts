@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,6 +98,7 @@ describe('thor tools', () => {
       'thor_check_environment',
       'thor_export_bom',
       'thor_export_netlist',
+      'thor_export_schematic',
       'thor_export_step',
       'thor_lint_bom',
       'thor_run_drc',
@@ -283,6 +284,35 @@ describe('thor tools', () => {
     expect(netlistDetails.format).toBe('kicadsexpr')
     expect(netlistDetails.lineCount).toBeGreaterThan(10)
     expect(existsSync(netlistDetails.resolvedOutputPath)).toBe(true)
+  })
+
+  itKicad('exports a schematic SVG with parsed components and nets', async () => {
+    const { tools } = setup()
+    const outDir = mkdtempSync(join(tmpdir(), 'thor-schematic-'))
+    const tool = tools.find((entry) => entry.name === 'thor_export_schematic')
+
+    const result = await execute(tool, {
+      projectPath: BOM_FIXTURE,
+      outputDir: outDir,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    const details = result.details as {
+      svgPath: string
+      netlistPath: string
+      componentCount: number
+      netCount: number
+      components: { ref: string; value: string; footprint: string }[]
+      nets: { code: string; name: string; nodes: { ref: string; pin: string }[] }[]
+    }
+    expect(existsSync(details.svgPath)).toBe(true)
+    expect(existsSync(details.netlistPath)).toBe(true)
+    expect(details.componentCount).toBe(1)
+    expect(details.components[0]?.ref).toBe('R1')
+    expect(details.nets).toHaveLength(2)
+    expect(details.nets[0]?.nodes[0]?.ref).toBe('R1')
+    expect(readFileSync(details.svgPath, 'utf8')).toContain('<desc>R1</desc>')
   })
 
   it('returns INPUT_NOT_FOUND for a missing ERC schematic', async () => {

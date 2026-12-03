@@ -2,7 +2,7 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
-## 当前状态（Milestone 8）
+## 当前状态（Milestone 8 + 原理图导出）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -13,6 +13,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_run_drc` | 运行 `kicad-cli pcb drc --format json`，包含未连接项与原理图一致性 | KiCad（可选） |
 | `thor_export_bom` | 调用 `kicad-cli sch export bom` 导出 CSV 并解析为逐行 BOM | KiCad（可选） |
 | `thor_export_netlist` | 调用 `kicad-cli sch export netlist` 导出网表（sexpr/xml/spice 等 8 种格式） | KiCad（可选） |
+| `thor_export_schematic` | 调用 `kicad-cli sch export svg` 导出原理图，并解析 kicadsexpr 网表为元件/网络数据 | KiCad（可选） |
 
 本机已安装 KiCad 10.0.8（`/Applications/KiCad/KiCad.app`），`thor_check_environment` 报告真实版本，`thor_export_step` 已用最小 `.kicad_pcb` 实机导出 STEP（板体 612 mm³）。KiCad 缺失时仍会返回结构化 `KICAD_MISSING`，不会崩溃。
 
@@ -63,6 +64,8 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 `thor_export_netlist` 支持 `kicadsexpr` / `kicadxml` / `cadstar` / `orcadpcb2` / `spice` / `spicemodel` / `pads` / `allegro`，返回 `format`、`lineCount` 与 `bytes`。两个工具在 KiCad 缺失时都返回结构化 `KICAD_MISSING`，输入缺失返回 `INPUT_NOT_FOUND`，导出失败返回 `BOM_EXPORT_FAILED` / `NETLIST_EXPORT_FAILED`，不会崩溃。导出的 BOM 可直接交给 `thor_lint_bom` 做位号/MPN/数量校验。
 
+`thor_export_schematic` 先调用 `kicad-cli sch export svg --exclude-drawing-sheet --no-background-color`（输出为目录，文件名为 `<stem>.svg`），再用 `kicad-cli sch export netlist --format kicadsexpr` 导出并解析网表，返回 `svgPath` / `svgBytes` / `pages`、`components`、`nets`（`code` / `name` / `class` / `nodes[{ref,pin,pintype}]`）以及 `componentCount` / `netCount` / `truncated`。默认输出到确定性的临时目录 `<tmp>/hermod-schematic/<stem>-<pathHash>`。KiCad 10 的 SVG **不携带网络或元件 id**（文本被描边为路径，原文保存在 `<desc>` 中），因此画布的高亮以网表为依据、通过 `<desc>` 文本反查参考位号；网络几何本身无法从 SVG 精确着色。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`。
+
 ## 服务契约
 
 插件通过 `ctx.provide('hermodElectrical', new ThorService(runner, onResult))` 暴露执行器能力，供 Heimdall 的 `stageEvidence` 调用：
@@ -76,6 +79,7 @@ interface ThorService {
   runDrc({ projectPath, outputPath?, kicadCliPath? }, signal): Promise<ThorResult>
   exportBom({ projectPath, outputPath?, fields?, labels?, excludeDnp?, kicadCliPath? }, signal): Promise<ThorResult>
   exportNetlist({ projectPath, outputPath?, format?, kicadCliPath? }, signal): Promise<ThorResult>
+  exportSchematic({ projectPath, outputDir?, kicadCliPath? }, signal): Promise<ThorResult>
 }
 ```
 

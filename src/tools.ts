@@ -222,6 +222,44 @@ export function createExportNetlistTool(deps: ThorToolDeps): ToolDefinition {
   })
 }
 
+export function createExportSchematicTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_export_schematic',
+    description:
+      'Export a KiCad schematic to SVG and parse its kicadsexpr netlist into components and nets for schematic views and net highlighting. Returns the SVG path and parsed net/component data; KiCad SVG output has no net ids, so highlighting keys off reference designators.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_sch schematic.',
+      },
+      outputDir: {
+        type: 'string',
+        description:
+          'Optional output directory for the SVG and netlist; defaults to a deterministic temp directory.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.exportSchematic(
+        {
+          projectPath: args.projectPath,
+          ...(args.outputDir === undefined ? {} : { outputDir: args.outputDir }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
 function kicadCheckTool(
   deps: ThorToolDeps,
   kind: 'erc' | 'drc',

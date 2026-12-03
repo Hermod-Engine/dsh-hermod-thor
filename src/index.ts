@@ -15,6 +15,7 @@ import {
   createCheckEnvironmentTool,
   createExportBomTool,
   createExportNetlistTool,
+  createExportSchematicTool,
   createExportStepTool,
   createLintBomTool,
   createRunDrcTool,
@@ -33,6 +34,7 @@ export type {
   BomRequest,
   ExportBomRequest,
   ExportNetlistRequest,
+  ExportSchematicRequest,
   KicadCheckRequest,
 } from './service.js'
 export type {
@@ -60,6 +62,7 @@ export {
   createCheckEnvironmentTool,
   createExportBomTool,
   createExportNetlistTool,
+  createExportSchematicTool,
   createExportStepTool,
   createLintBomTool,
   createRunDrcTool,
@@ -97,9 +100,10 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createRunDrcTool(deps))
   ctx.tools.register(createExportBomTool(deps))
   ctx.tools.register(createExportNetlistTool(deps))
+  ctx.tools.register(createExportSchematicTool(deps))
 
   ctx.logger(name).info(
-    'registered 7 Thor tools (python=%s, scripts=%s)',
+    'registered 8 Thor tools (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )
