@@ -1,6 +1,7 @@
 {
   "name": "dsh-hermod-thor",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "description": "Hermod electrical executor: KiCad toolchain probes and structured BOM checks through Python subprocesses.",
   "type": "module",
   "main": "./lib/index.js",
