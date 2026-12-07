@@ -14,6 +14,7 @@ import { THOR_SERVICE, ThorService } from './service.js'
 import {
   createCheckDfmTool,
   createCheckEnvironmentTool,
+  createDcAnalysisTool,
   createExportBomTool,
   createExportManufacturingTool,
   createExportNetlistTool,
@@ -37,6 +38,10 @@ export type {
   BomRequest,
   DfmImpedanceRule,
   DfmImpedanceSpec,
+  DcAnalysisRequest,
+  DcLoad,
+  DcRail,
+  DcRailElement,
   DfmPanelSpec,
   DfmRequest,
   ExportBomRequest,
@@ -70,6 +75,7 @@ export type {
 export {
   createCheckDfmTool,
   createCheckEnvironmentTool,
+  createDcAnalysisTool,
   createExportBomTool,
   createExportManufacturingTool,
   createExportNetlistTool,
@@ -116,6 +122,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createExportSchematicTool(deps))
   ctx.tools.register(createExportManufacturingTool(deps))
   ctx.tools.register(createCheckDfmTool(deps))
+  ctx.tools.register(createDcAnalysisTool(deps))
 
   ctx.logger(name).info(
     'registered 11 Thor tools (python=%s, scripts=%s)',

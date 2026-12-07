@@ -112,6 +112,7 @@ describe('thor tools', () => {
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'thor_check_dfm',
       'thor_check_environment',
+      'thor_dc_analysis',
       'thor_export_bom',
       'thor_export_manufacturing',
       'thor_export_netlist',
@@ -122,6 +123,50 @@ describe('thor tools', () => {
       'thor_run_drc',
       'thor_run_erc',
     ])
+  })
+
+  it('runs lumped DC analysis and reports load margins', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_dc_analysis')
+    const pass = await execute(tool, {
+      rails: [
+        {
+          id: '5v',
+          sourceVoltage: 5.0,
+          maxCurrent: 2.0,
+          elements: [{ id: 'switch', resistanceOhm: 0.05 }],
+          loads: [{ id: 'mcu', currentA: 0.3, voltageMin: 4.5, voltageMax: 5.5 }],
+        },
+      ],
+    })
+    expect(pass.passed).toBe(true)
+    expect(pass.details.rails).toEqual([
+      expect.objectContaining({
+        id: '5v',
+        loadVoltage: 4.985,
+        voltageDrop: 0.015,
+        totalCurrentA: 0.3,
+        loads: [expect.objectContaining({ id: 'mcu', status: 'ok' })],
+      }),
+    ])
+
+    const fail = await execute(tool, {
+      rails: [
+        {
+          id: '5v',
+          sourceVoltage: 5.0,
+          maxCurrent: 0.2,
+          elements: [{ id: 'switch', resistanceOhm: 0.05 }],
+          loads: [{ id: 'mcu', currentA: 0.3, voltageMin: 4.5 }],
+        },
+      ],
+    })
+    expect(fail.passed).toBe(false)
+    expect(fail.errors.map((error) => error.code)).toContain('RAIL_OVERCURRENT')
+
+    const invalid = await execute(tool, { rails: [] })
+    expect(invalid.passed).toBe(false)
+    expect(invalid.errors.map((error) => error.code)).toEqual(['INVALID_POWER_DC'])
   })
 
   it('reports the real toolchain without crashing', async () => {

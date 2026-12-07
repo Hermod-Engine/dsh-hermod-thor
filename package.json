@@ -14,7 +14,7 @@
   },
   "files": [
     "lib",
-    "scripts",
+    "scripts/*.py",
     "README.md"
   ],
   "engines": {

@@ -512,3 +512,63 @@ export function createLintBomTool(deps: ThorToolDeps): ToolDefinition {
     },
   })
 }
+
+export function createDcAnalysisTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_dc_analysis',
+    description:
+      'Run a deterministic lumped DC analysis over supply rails: series resistive drop, per-load voltage window, and current budget. Closed-form arithmetic with high confidence for static budgets; not a substitute for SPICE transient or AC analysis.',
+    parameters: {
+      rails: {
+        type: 'array',
+        required: true,
+        description:
+          'Supply rails: {id, label?, sourceVoltage, maxCurrent?, elements?, loads}. Voltages in V, resistances in ohm, currents in A.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            id: { type: 'string', required: true },
+            label: { type: 'string' },
+            sourceVoltage: { type: 'number', required: true },
+            maxCurrent: { type: 'number' },
+            elements: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  id: { type: 'string', required: true },
+                  kind: { type: 'string' },
+                  resistanceOhm: { type: 'number', required: true },
+                },
+              },
+            },
+            loads: {
+              type: 'array',
+              required: true,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  id: { type: 'string', required: true },
+                  cardId: { type: 'string' },
+                  currentA: { type: 'number', required: true },
+                  voltageMin: { type: 'number' },
+                  voltageMax: { type: 'number' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.dcAnalysis({ rails: args.rails }, exec.signal)
+    },
+  })
+}

@@ -93,6 +93,33 @@ export interface DfmRequest {
   impedance?: DfmImpedanceSpec
 }
 
+export interface DcRailElement {
+  id: string
+  kind?: string
+  resistanceOhm: number
+}
+
+export interface DcLoad {
+  id: string
+  cardId?: string
+  currentA: number
+  voltageMin?: number
+  voltageMax?: number
+}
+
+export interface DcRail {
+  id: string
+  label?: string
+  sourceVoltage: number
+  maxCurrent?: number
+  elements?: DcRailElement[]
+  loads: DcLoad[]
+}
+
+export interface DcAnalysisRequest {
+  rails: DcRail[]
+}
+
 export class ThorService {
   readonly #runner: PythonRunner
   readonly #onResult: ((result: ThorResult) => void) | undefined
@@ -236,6 +263,11 @@ export class ThorService {
 
   async checkDfm(request: DfmRequest, signal: AbortSignal): Promise<ThorResult> {
     return await this.#run('thor_check_dfm', 'dfm_check.py', request, signal)
+  }
+
+  /** Closed-form lumped DC rail analysis; no SPICE dependency. */
+  async dcAnalysis(request: DcAnalysisRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run('thor_dc_analysis', 'dc_analysis.py', request, signal)
   }
 }
 
