@@ -303,6 +303,50 @@ export function createExportSchematicTool(deps: ThorToolDeps): ToolDefinition {
   })
 }
 
+export function createExportManufacturingTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_export_manufacturing',
+    description:
+      'Export a KiCad manufacturing package (Gerber layers, Excellon drill, and CSV position file) through kicad-cli. Returns per-group file lists, byte sizes, Edge.Cuts presence, and position row/side counts; structured KICAD_MISSING/PCB_NOT_FOUND/GERBER_EXPORT_FAILED/DRILL_EXPORT_FAILED/POSITION_EXPORT_FAILED errors.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_pcb board.',
+      },
+      outputDir: {
+        type: 'string',
+        description:
+          'Optional package directory; defaults beside the board as <board>-manufacturing with gerber/ and drill/ subdirectories.',
+      },
+      layers: {
+        type: 'string',
+        description:
+          'Optional comma-separated Gerber layers; defaults to F.Cu,B.Cu,F.Silkscreen,F.Mask,Edge.Cuts.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.exportManufacturing(
+        {
+          projectPath: args.projectPath,
+          ...(args.outputDir === undefined ? {} : { outputDir: args.outputDir }),
+          ...(args.layers === undefined ? {} : { layers: args.layers }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
 function kicadCheckTool(
   deps: ThorToolDeps,
   kind: 'erc' | 'drc',

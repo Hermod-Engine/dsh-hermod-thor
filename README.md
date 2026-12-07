@@ -2,7 +2,7 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
-## 当前状态（Milestone 16-B：图纸导出）
+## 当前状态（Milestone 19-C：制造包导出）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -15,6 +15,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_export_netlist` | 调用 `kicad-cli sch export netlist` 导出网表（sexpr/xml/spice 等 8 种格式） | KiCad（可选） |
 | `thor_export_schematic` | 调用 `kicad-cli sch export svg` 导出原理图，并解析 kicadsexpr 网表为元件/网络数据 | KiCad（可选） |
 | `thor_export_pcb` | 调用 `kicad-cli pcb export svg --mode-single` 导出 PCB 图层图纸；默认 `F.Cu,B.Cu,F.Silkscreen,Edge.Cuts` | KiCad（可选） |
+| `thor_export_manufacturing` | 调用 `kicad-cli pcb export gerbers/drill/pos` 导出 Gerber、Excellon 钻孔与 CSV 贴片坐标，返回文件清单与尺寸 | KiCad（可选） |
 
 本机已安装 KiCad 10.0.8（`/Applications/KiCad/KiCad.app`），`thor_check_environment` 报告真实版本，`thor_export_step` 已用最小 `.kicad_pcb` 实机导出 STEP（板体 612 mm³）。KiCad 缺失时仍会返回结构化 `KICAD_MISSING`，不会崩溃。
 
@@ -72,6 +73,26 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 ## PCB 图层图纸
 
 `thor_export_pcb` 用已验证的 `kicad-cli pcb export svg --mode-single --layers <layers> --output <out.svg> <board.kicad_pcb>` 生成单页 PCB 图纸，`layers` 可覆盖默认四层。返回 `details.svgPath` / `bytes` / `layers` / `layerCount` / `resolvedOutputPath`；错误码 `KICAD_MISSING`、`PCB_NOT_FOUND`、`PCB_EXPORT_FAILED`、`INVALID_INPUT`，SVG 上限 16 MB。
+
+## 制造包（M19-C）
+
+`thor_export_manufacturing` 依次运行 `kicad-cli pcb export gerbers`（默认 `F.Cu,B.Cu,F.Silkscreen,F.Mask,Edge.Cuts`）、`pcb export drill`（Excellon）与 `pcb export pos --format csv --units mm`，输出目录默认为 `<board>-manufacturing/{gerber,drill}` 与 `position.csv`。返回：
+
+```json
+{
+  "passed": true,
+  "tool": "thor_export_manufacturing",
+  "library_version": "hermod-thor-export-manufacturing@0.1.0",
+  "details": {
+    "gerber": { "directory": "…/gerber", "files": [{ "name": "…", "path": "…", "bytes": 582 }], "fileCount": 4, "bytes": 2991, "edgeCuts": true },
+    "drill": { "directory": "…/drill", "files": [{ "name": "board.drl", "path": "…", "bytes": 262 }], "fileCount": 1, "bytes": 262 },
+    "position": { "path": "…/position.csv", "bytes": 100, "rowCount": 1, "sideCounts": { "top": 1, "bottom": 0 } },
+    "totalBytes": 3353
+  }
+}
+```
+
+错误码 `KICAD_MISSING`、`PCB_NOT_FOUND`、`GERBER_EXPORT_FAILED`、`DRILL_EXPORT_FAILED`、`POSITION_EXPORT_FAILED`、`INVALID_INPUT`；缺少 Edge.Cuts、无钻孔文件、无坐标行或包体积超过 64 MB 时返回 `MANUFACTURING_EMPTY`。所有路径来自子进程真实输出，不伪造文件；脚本只读取/写入指定输出目录，不执行板厂上传。
 
 ## 服务契约
 
@@ -156,7 +177,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）与 `kicadsexpr` 网表导出；无 KiCad 环境自动跳过。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表与制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出；无 KiCad 环境自动跳过。
 
 ## 本地挂载到 DSH
 

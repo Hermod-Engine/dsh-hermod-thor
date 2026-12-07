@@ -14,6 +14,7 @@ import { THOR_SERVICE, ThorService } from './service.js'
 import {
   createCheckEnvironmentTool,
   createExportBomTool,
+  createExportManufacturingTool,
   createExportNetlistTool,
   createExportPcbTool,
   createExportSchematicTool,
@@ -35,6 +36,7 @@ export type {
   BomRequest,
   ExportBomRequest,
   ExportNetlistRequest,
+  ExportManufacturingRequest,
   ExportPcbRequest,
   ExportSchematicRequest,
   KicadCheckRequest,
@@ -63,6 +65,7 @@ export type {
 export {
   createCheckEnvironmentTool,
   createExportBomTool,
+  createExportManufacturingTool,
   createExportNetlistTool,
   createExportPcbTool,
   createExportSchematicTool,
@@ -105,9 +108,10 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createExportNetlistTool(deps))
   ctx.tools.register(createExportPcbTool(deps))
   ctx.tools.register(createExportSchematicTool(deps))
+  ctx.tools.register(createExportManufacturingTool(deps))
 
   ctx.logger(name).info(
-    'registered 9 Thor tools (python=%s, scripts=%s)',
+    'registered 10 Thor tools (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )

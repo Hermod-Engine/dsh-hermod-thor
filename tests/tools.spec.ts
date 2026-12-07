@@ -103,6 +103,7 @@ describe('thor tools', () => {
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'thor_check_environment',
       'thor_export_bom',
+      'thor_export_manufacturing',
       'thor_export_netlist',
       'thor_export_pcb',
       'thor_export_schematic',
@@ -461,6 +462,49 @@ describe('thor tools', () => {
   it('returns PCB_NOT_FOUND for a missing board without invoking kicad-cli', async () => {
     const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_export_pcb')
+    const result = await execute(tool, { projectPath: '/tmp/hermod-missing.kicad_pcb' })
+
+    expect(result.passed).toBe(false)
+    expect(result.errors[0]?.code).toBe('PCB_NOT_FOUND')
+  })
+
+  itKicad('exports a manufacturing package when kicad-cli is installed', async () => {
+    const { tools } = setup()
+    const outDir = mkdtempSync(join(tmpdir(), 'thor-mfg-'))
+    const tool = tools.find((entry) => entry.name === 'thor_export_manufacturing')
+
+    const result = await execute(tool, {
+      projectPath: BOARD_FIXTURE,
+      outputDir: outDir,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.tool).toBe('thor_export_manufacturing')
+    const details = result.details as {
+      resolvedOutputDir: string
+      gerber: { files: { path: string }[]; fileCount: number; edgeCuts: boolean }
+      drill: { files: { path: string }[]; fileCount: number }
+      position: { path: string; rowCount: number; sideCounts: { top: number; bottom: number } }
+      totalBytes: number
+    }
+    expect(details.resolvedOutputDir).toBe(outDir)
+    expect(details.gerber.fileCount).toBeGreaterThan(0)
+    expect(details.gerber.edgeCuts).toBe(true)
+    expect(details.drill.fileCount).toBeGreaterThan(0)
+    expect(details.position.rowCount).toBeGreaterThan(0)
+    expect(details.position.sideCounts.top + details.position.sideCounts.bottom).toBe(
+      details.position.rowCount,
+    )
+    expect(details.totalBytes).toBeGreaterThan(0)
+    expect(existsSync(details.position.path)).toBe(true)
+    expect(existsSync(details.gerber.files[0]!.path)).toBe(true)
+    expect(existsSync(details.drill.files[0]!.path)).toBe(true)
+  })
+
+  it('returns PCB_NOT_FOUND for a missing manufacturing board', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_export_manufacturing')
     const result = await execute(tool, { projectPath: '/tmp/hermod-missing.kicad_pcb' })
 
     expect(result.passed).toBe(false)

@@ -54,6 +54,13 @@ export interface ExportPcbRequest {
   kicadCliPath?: string
 }
 
+export interface ExportManufacturingRequest {
+  projectPath: string
+  outputDir?: string
+  layers?: string
+  kicadCliPath?: string
+}
+
 export class ThorService {
   readonly #runner: PythonRunner
   readonly #onResult: ((result: ThorResult) => void) | undefined
@@ -172,6 +179,25 @@ export class ThorService {
       'thor_export_schematic',
       'export_schematic.py',
       request,
+      signal,
+    )
+  }
+
+  async exportManufacturing(
+    request: ExportManufacturingRequest,
+    signal: AbortSignal,
+  ): Promise<ThorResult> {
+    return await this.#run(
+      'thor_export_manufacturing',
+      'export_manufacturing.py',
+      {
+        projectPath: request.projectPath,
+        ...(request.outputDir === undefined ? {} : { outputDir: request.outputDir }),
+        ...(request.layers === undefined ? {} : { layers: request.layers }),
+        ...(request.kicadCliPath === undefined
+          ? {}
+          : { kicadCliPath: request.kicadCliPath }),
+      },
       signal,
     )
   }
