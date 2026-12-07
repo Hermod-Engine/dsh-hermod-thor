@@ -101,6 +101,7 @@ describe('thor tools', () => {
   it('registers all executor tools', () => {
     const { tools } = setup()
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'thor_check_dfm',
       'thor_check_environment',
       'thor_export_bom',
       'thor_export_manufacturing',
@@ -500,6 +501,64 @@ describe('thor tools', () => {
     expect(existsSync(details.position.path)).toBe(true)
     expect(existsSync(details.gerber.files[0]!.path)).toBe(true)
     expect(existsSync(details.drill.files[0]!.path)).toBe(true)
+  })
+
+  it('checks DFM panelization and impedance on a board', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_check_dfm')
+    const result = await execute(tool, {
+      projectPath: BOARD_FIXTURE,
+      panel: { widthMm: 100, heightMm: 100, gapMm: 2, edgeRailMm: 5 },
+      impedance: {
+        stackup: {
+          dielectricHeightMm: 0.2,
+          traceThicknessMm: 0.035,
+          dielectricConstant: 4.3,
+        },
+        rules: [{ name: 'USB', traceWidthMm: 0.3, targetOhm: 50 }],
+      },
+    })
+    expect(result.passed).toBe(true)
+    expect(result.tool).toBe('thor_check_dfm')
+    const details = result.details as {
+      board: { widthMm: number; heightMm: number; closed: boolean; segments: number }
+      panel: { checked: boolean; columns: number; rows: number; count: number; utilization: number }
+      impedance: { checked: boolean; rules: { computedOhm: number; passed: boolean }[] }
+    }
+    expect(details.board).toMatchObject({ widthMm: 20, heightMm: 20, closed: true, segments: 4 })
+    expect(details.panel).toMatchObject({ checked: true, columns: 4, rows: 4, count: 16 })
+    expect(details.panel.utilization).toBeCloseTo(0.64, 4)
+    expect(details.impedance.checked).toBe(true)
+    expect(details.impedance.rules[0]?.computedOhm).toBeCloseTo(53.5191, 3)
+  })
+
+  it('fails DFM when a panel cannot fit or impedance misses tolerance', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_check_dfm')
+    const result = await execute(tool, {
+      projectPath: BOARD_FIXTURE,
+      panel: { widthMm: 25, heightMm: 25, edgeRailMm: 5 },
+      impedance: {
+        stackup: {
+          dielectricHeightMm: 0.2,
+          traceThicknessMm: 0.035,
+          dielectricConstant: 4.3,
+        },
+        rules: [{ name: 'X', traceWidthMm: 0.3, targetOhm: 75 }],
+      },
+    })
+    expect(result.passed).toBe(false)
+    const codes = result.errors.map((entry) => entry.code)
+    expect(codes).toContain('IMPEDANCE_OUT_OF_TOLERANCE')
+    expect(codes).toContain('PANEL_FIT_FAILED')
+  })
+
+  it('returns PCB_NOT_FOUND for a missing DFM board', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_check_dfm')
+    const result = await execute(tool, { projectPath: '/tmp/hermod-missing.kicad_pcb' })
+    expect(result.passed).toBe(false)
+    expect(result.errors[0]?.code).toBe('PCB_NOT_FOUND')
   })
 
   it('returns PCB_NOT_FOUND for a missing manufacturing board', async () => {

@@ -61,6 +61,38 @@ export interface ExportManufacturingRequest {
   kicadCliPath?: string
 }
 
+export interface DfmPanelSpec {
+  widthMm: number
+  heightMm: number
+  gapMm?: number
+  edgeRailMm?: number
+  minEdgeRailMm?: number
+  minPanels?: number
+}
+
+export interface DfmImpedanceRule {
+  name?: string
+  net?: string
+  traceWidthMm: number
+  targetOhm: number
+  toleranceOhm?: number
+}
+
+export interface DfmImpedanceSpec {
+  stackup: {
+    dielectricHeightMm: number
+    traceThicknessMm: number
+    dielectricConstant: number
+  }
+  rules: DfmImpedanceRule[]
+}
+
+export interface DfmRequest {
+  projectPath: string
+  panel?: DfmPanelSpec
+  impedance?: DfmImpedanceSpec
+}
+
 export class ThorService {
   readonly #runner: PythonRunner
   readonly #onResult: ((result: ThorResult) => void) | undefined
@@ -200,6 +232,10 @@ export class ThorService {
       },
       signal,
     )
+  }
+
+  async checkDfm(request: DfmRequest, signal: AbortSignal): Promise<ThorResult> {
+    return await this.#run('thor_check_dfm', 'dfm_check.py', request, signal)
   }
 }
 

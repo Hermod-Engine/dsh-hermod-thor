@@ -4,7 +4,7 @@ import {
   type ValueSchemaSpec,
 } from '@deepseek-ai/dsh-tools'
 import type { ThorResult } from './evidence.js'
-import type { ThorService } from './service.js'
+import type { DfmImpedanceSpec, DfmPanelSpec, ThorService } from './service.js'
 
 export interface ThorToolDeps {
   service: ThorService
@@ -340,6 +340,86 @@ export function createExportManufacturingTool(deps: ThorToolDeps): ToolDefinitio
           ...(args.outputDir === undefined ? {} : { outputDir: args.outputDir }),
           ...(args.layers === undefined ? {} : { layers: args.layers }),
           ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
+export function createCheckDfmTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_check_dfm',
+    description:
+      'Run a deterministic manufacturing DFM preflight on a KiCad PCB: Edge.Cuts presence/closure, board size, panelization fit (edge rail, columns/rows/utilization), and microstrip impedance against a declared stackup. Local-only; no board-house upload.',
+    parameters: {
+      projectPath: {
+        type: 'string',
+        required: true,
+        description: 'Absolute path to the .kicad_pcb board.',
+      },
+      panel: {
+        type: 'object',
+        additionalProperties: false,
+        description:
+          'Optional panel spec: widthMm/heightMm, gapMm, edgeRailMm, minEdgeRailMm, minPanels.',
+        properties: {
+          widthMm: { type: 'number', required: true },
+          heightMm: { type: 'number', required: true },
+          gapMm: { type: 'number' },
+          edgeRailMm: { type: 'number' },
+          minEdgeRailMm: { type: 'number' },
+          minPanels: { type: 'integer' },
+        },
+      },
+      impedance: {
+        type: 'object',
+        additionalProperties: false,
+        description:
+          'Optional impedance spec: a microstrip stackup plus rules with traceWidthMm/targetOhm/toleranceOhm.',
+        properties: {
+          stackup: {
+            type: 'object',
+            additionalProperties: false,
+            required: true,
+            properties: {
+              dielectricHeightMm: { type: 'number', required: true },
+              traceThicknessMm: { type: 'number', required: true },
+              dielectricConstant: { type: 'number', required: true },
+            },
+          },
+          rules: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                name: { type: 'string' },
+                net: { type: 'string' },
+                traceWidthMm: { type: 'number', required: true },
+                targetOhm: { type: 'number', required: true },
+                toleranceOhm: { type: 'number' },
+              },
+            },
+          },
+        },
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.checkDfm(
+        {
+          projectPath: args.projectPath,
+          ...(args.panel === undefined
+            ? {}
+            : { panel: args.panel as DfmPanelSpec }),
+          ...(args.impedance === undefined
+            ? {}
+            : { impedance: args.impedance as DfmImpedanceSpec }),
         },
         exec.signal,
       )

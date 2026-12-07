@@ -12,6 +12,7 @@ import { Config } from './config.js'
 import { PythonRunner } from './python-runner.js'
 import { THOR_SERVICE, ThorService } from './service.js'
 import {
+  createCheckDfmTool,
   createCheckEnvironmentTool,
   createExportBomTool,
   createExportManufacturingTool,
@@ -34,6 +35,10 @@ export { PythonRunner } from './python-runner.js'
 export { THOR_SERVICE, ThorService } from './service.js'
 export type {
   BomRequest,
+  DfmImpedanceRule,
+  DfmImpedanceSpec,
+  DfmPanelSpec,
+  DfmRequest,
   ExportBomRequest,
   ExportNetlistRequest,
   ExportManufacturingRequest,
@@ -63,6 +68,7 @@ export type {
 } from './evidence.js'
 
 export {
+  createCheckDfmTool,
   createCheckEnvironmentTool,
   createExportBomTool,
   createExportManufacturingTool,
@@ -109,9 +115,10 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createExportPcbTool(deps))
   ctx.tools.register(createExportSchematicTool(deps))
   ctx.tools.register(createExportManufacturingTool(deps))
+  ctx.tools.register(createCheckDfmTool(deps))
 
   ctx.logger(name).info(
-    'registered 10 Thor tools (python=%s, scripts=%s)',
+    'registered 11 Thor tools (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )

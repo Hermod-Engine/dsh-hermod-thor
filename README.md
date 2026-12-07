@@ -2,7 +2,7 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
-## 当前状态（Milestone 19-C：制造包导出）
+## 当前状态（Milestone 19-D：DFM 预检）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -16,6 +16,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_export_schematic` | 调用 `kicad-cli sch export svg` 导出原理图，并解析 kicadsexpr 网表为元件/网络数据 | KiCad（可选） |
 | `thor_export_pcb` | 调用 `kicad-cli pcb export svg --mode-single` 导出 PCB 图层图纸；默认 `F.Cu,B.Cu,F.Silkscreen,Edge.Cuts` | KiCad（可选） |
 | `thor_export_manufacturing` | 调用 `kicad-cli pcb export gerbers/drill/pos` 导出 Gerber、Excellon 钻孔与 CSV 贴片坐标，返回文件清单与尺寸 | KiCad（可选） |
+| `thor_check_dfm` | 本地 DFM 预检：Edge.Cuts 闭合与尺寸、拼板排布/工艺边、微带阻抗规则 | 仅 Python 标准库 |
 
 本机已安装 KiCad 10.0.8（`/Applications/KiCad/KiCad.app`），`thor_check_environment` 报告真实版本，`thor_export_step` 已用最小 `.kicad_pcb` 实机导出 STEP（板体 612 mm³）。KiCad 缺失时仍会返回结构化 `KICAD_MISSING`，不会崩溃。
 
@@ -93,6 +94,15 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 ```
 
 错误码 `KICAD_MISSING`、`PCB_NOT_FOUND`、`GERBER_EXPORT_FAILED`、`DRILL_EXPORT_FAILED`、`POSITION_EXPORT_FAILED`、`INVALID_INPUT`；缺少 Edge.Cuts、无钻孔文件、无坐标行或包体积超过 64 MB 时返回 `MANUFACTURING_EMPTY`。所有路径来自子进程真实输出，不伪造文件；脚本只读取/写入指定输出目录，不执行板厂上传。
+
+## DFM 预检（M19-D）
+
+`thor_check_dfm` 解析 `.kicad_pcb` 的 Edge.Cuts（`gr_line`/`gr_arc`/`gr_rect`/`gr_circle`/`gr_poly`），按 0.02 mm 容差合并端点判断闭合，并计算包围盒尺寸。可选输入：
+
+- `panel{widthMm,heightMm,gapMm,edgeRailMm,minEdgeRailMm,minPanels}`：按工艺边与间距计算列/行/片数与利用率；工艺边低于最小值报 `EDGE_RAIL_TOO_SMALL`，放不下报 `PANEL_FIT_FAILED`，片数不足报 `PANEL_TOO_FEW`，利用率低于 50% 只记 warning。
+- `impedance{stackup{dielectricHeightMm,traceThicknessMm,dielectricConstant},rules[{name?,net?,traceWidthMm,targetOhm,toleranceOhm?}]}`：用 IPC-2141 微带公式计算 `87/√(εr+1.41)·ln(5.98h/(0.8w+t))`；缺少 stackup 报 `STACKUP_MISSING`，超差报 `IMPEDANCE_OUT_OF_TOLERANCE`。
+
+所有检查只读本地文件、确定性计算，不联网、不上传板厂。未提供拼板/阻抗规格时对应检查标记为 `checked:false`，不猜测。
 
 ## 服务契约
 
@@ -177,7 +187,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表与制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出；无 KiCad 环境自动跳过。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。
 
 ## 本地挂载到 DSH
 
