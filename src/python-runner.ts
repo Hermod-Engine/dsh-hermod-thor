@@ -96,6 +96,8 @@ export class PythonRunner {
         child = spawn(pythonPath, ['-I', scriptPath], {
           stdio: ['pipe', 'pipe', 'pipe'],
           env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+          // Avoid a console window flash when DSH runs as a GUI app on Windows.
+          windowsHide: true,
         })
       } catch (error) {
         settle(fail('SPAWN_ERROR', `Failed to spawn ${pythonPath}: ${describe(error)}`))
