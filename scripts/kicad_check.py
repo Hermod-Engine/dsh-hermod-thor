@@ -14,17 +14,12 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from toolchain import locate_kicad_cli  # noqa: E402
+
 SCHEMA_VERSION = "thor.evidence.v1"
 LIBRARY_VERSION = "hermod-thor-kicad-check@0.1.0"
 KINDS = ("erc", "drc")
-KICAD_CLI_CANDIDATES = (
-    "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-    "/Applications/KiCad/KiCad.app/Contents/Helpers/kicad-cli",
-    "/usr/local/bin/kicad-cli",
-    "/opt/homebrew/bin/kicad-cli",
-)
-
-
 def emit(passed, tool, evidence, errors, details):
     print(
         json.dumps(
@@ -40,24 +35,6 @@ def emit(passed, tool, evidence, errors, details):
             ensure_ascii=False,
         )
     )
-
-
-def locate_kicad_cli(explicit=None):
-    for candidate in (explicit, os.environ.get("KICAD_CLI_PATH")):
-        if not isinstance(candidate, str) or not candidate.strip():
-            continue
-        resolved = shutil.which(candidate)
-        if resolved:
-            return resolved
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    found = shutil.which("kicad-cli")
-    if found:
-        return found
-    for candidate in KICAD_CLI_CANDIDATES:
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    return None
 
 
 def command_for(kind, cli, output, project):
@@ -85,7 +62,6 @@ def nets_from_text(text):
         if value and " " not in value:
             nets.append(value)
     return sorted(set(nets))
-
 
 
 def tokenize_sexpr(text):

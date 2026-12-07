@@ -6,7 +6,8 @@ const SCRIPTS_DIR = fileURLToPath(new URL('../scripts', import.meta.url))
 const FIXTURES_DIR = fileURLToPath(new URL('./fixtures', import.meta.url))
 
 const BASE: PythonRunnerConfig = {
-  pythonPath: 'python3',
+  pythonPath:
+    process.env.THOR_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3'),
   scriptsDir: SCRIPTS_DIR,
   timeoutMs: 10_000,
   maxOutputBytes: 1_048_576,

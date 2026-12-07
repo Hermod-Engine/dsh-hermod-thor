@@ -24,16 +24,25 @@ const BOM_FIXTURE = fileURLToPath(new URL('./fixtures/hermod-bom.kicad_sch', imp
 const CONNECTED_FIXTURE = fileURLToPath(
   new URL('./fixtures/hermod-connected.kicad_sch', import.meta.url),
 )
+const WINDOWS_KICAD = process.env.ProgramFiles
+  ? join(process.env.ProgramFiles, 'KiCad', '10.0', 'bin', 'kicad-cli.exe')
+  : undefined
 const KICAD_CLI = [
+  process.env.KICAD_CLI_PATH,
+  WINDOWS_KICAD,
   '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',
   '/opt/homebrew/bin/kicad-cli',
   '/usr/local/bin/kicad-cli',
-].find((path) => existsSync(path))
+  '/usr/bin/kicad-cli',
+].find((path): path is string => typeof path === 'string' && existsSync(path))
 const itKicad = KICAD_CLI === undefined ? it.skip : it
+
+const DEFAULT_PYTHON =
+  process.env.THOR_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3')
 
 function makeConfig(overrides: Partial<Config> = {}): Config {
   return {
-    pythonPath: 'python3',
+    pythonPath: DEFAULT_PYTHON,
     scriptsDir: SCRIPTS_DIR,
     timeoutMs: 10_000,
     maxOutputBytes: 1_048_576,

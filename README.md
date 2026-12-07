@@ -163,7 +163,7 @@ Kvasir 监听该事件，把失败压缩成 B 级“症状 → 根因 → 对策
 - **取消**：监听 `exec.signal`，取消时 `SIGKILL` 子进程，工具以 `AbortError` 结束。
 - **超时**：`timeoutMs` 到期强杀，返回 `TIMEOUT` 结构化证据。
 - **输出上限**：`maxOutputBytes` 防止脚本刷爆内存，超限返回 `OUTPUT_TOO_LARGE`。
-- **隔离**：以 `python3 -I` 启动，忽略用户 site 与环境路径；脚本名白名单 `^[a-z0-9_]+\.py$`，并校验解析后的路径不逃逸 `scriptsDir`。
+- **隔离**：以 `python`（Windows）或 `python3`（macOS/Linux）加 `-I` 启动，忽略用户 site 与环境路径；脚本名白名单 `^[a-z0-9_]+\.py$`，并校验解析后的路径不逃逸 `scriptsDir`。
 - **I/O**：输入走 stdin，stdout 只允许一个 JSON 对象；诊断信息走 stderr。
 
 传输层失败（spawn 失败、超时、非 JSON、空输出）也会被转换为统一证据（`library_version: "unknown"`、`errors[0].code` 为 `SPAWN_ERROR` / `TIMEOUT` / `NON_JSON_OUTPUT` 等），不会向 LLM 抛裸异常。
@@ -172,10 +172,20 @@ Kvasir 监听该事件，把失败压缩成 B 级“症状 → 根因 → 对策
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `pythonPath` | `python3` | Python 解释器 |
+| `pythonPath` | Windows `python`；macOS/Linux `python3` | Python 解释器；`HERMOD_PYTHON` 可覆盖默认值 |
 | `scriptsDir` | 包内 `scripts/` | Python 脚本目录 |
 | `timeoutMs` | `30000` | 单次脚本硬超时 |
 | `maxOutputBytes` | `1048576` | stdout 捕获上限 |
+
+## 跨平台工具链
+
+`kicad-cli` 的查找顺序固定为：显式参数 → `KICAD_CLI_PATH` → `PATH` → 平台安装目录。平台目录由 `scripts/toolchain.py` 统一维护（所有脚本共享，不再各自硬编码）：
+
+- **macOS**：`/Applications/KiCad/KiCad.app/Contents/{MacOS,Helpers}/kicad-cli`、`/opt/homebrew/bin`、`/usr/local/bin`。
+- **Linux**：`/usr/bin`、`/usr/local/bin`、`/snap/bin`、`/opt/homebrew/bin`。
+- **Windows**：`%ProgramFiles%\KiCad\{10.0,9.0,8.0,7.0}\bin\kicad-cli.exe`、`%ProgramFiles%\KiCad\bin`、`%ProgramFiles(x86)%` 与 `%LOCALAPPDATA%\Programs` 下的同类路径。
+
+脚本仍以 `-I` 启动，因此 `toolchain.py` 通过 `sys.path.insert(0, <scripts dir>)` 显式导入；缺 KiCad 时返回结构化 `KICAD_MISSING`，不猜测命令。
 
 ## 开发
 
@@ -187,7 +197,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件；`toolchain.spec.ts` 还会在 Python 可用时断言平台候选列表（含去重）。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。
 
 ## 本地挂载到 DSH
 

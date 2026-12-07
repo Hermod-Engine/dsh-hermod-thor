@@ -12,35 +12,13 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from toolchain import locate_kicad_cli  # noqa: E402
+
 SCHEMA_VERSION = "thor.evidence.v1"
 TOOL = "thor_export_step"
 LIBRARY_VERSION = "hermod-thor-export-step@0.1.0"
 COMMAND_TEMPLATE = "kicad-cli pcb export step --output <out.step> <board.kicad_pcb>"
-KICAD_CLI_CANDIDATES = (
-    "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-    "/Applications/KiCad/KiCad.app/Contents/Helpers/kicad-cli",
-    "/usr/local/bin/kicad-cli",
-    "/opt/homebrew/bin/kicad-cli",
-)
-
-
-def locate_kicad_cli(explicit=None):
-    """Find kicad-cli on PATH, at an explicit path, or in the macOS app bundle."""
-    for candidate in (explicit, os.environ.get("KICAD_CLI_PATH")):
-        if not isinstance(candidate, str) or not candidate.strip():
-            continue
-        resolved = shutil.which(candidate)
-        if resolved:
-            return resolved
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    found = shutil.which("kicad-cli")
-    if found:
-        return found
-    for candidate in KICAD_CLI_CANDIDATES:
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    return None
 
 
 def emit(passed, evidence, errors, details):

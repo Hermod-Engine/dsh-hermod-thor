@@ -16,34 +16,12 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from toolchain import locate_kicad_cli  # noqa: E402
+
+
 SCHEMA_VERSION = "thor.evidence.v1"
 TOOL = "thor_check_environment"
-KICAD_CLI_CANDIDATES = (
-    "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-    "/Applications/KiCad/KiCad.app/Contents/Helpers/kicad-cli",
-    "/usr/local/bin/kicad-cli",
-    "/opt/homebrew/bin/kicad-cli",
-)
-
-
-def locate_kicad_cli():
-    """Find kicad-cli on PATH, via KICAD_CLI_PATH, or in the macOS app bundle."""
-    explicit = os.environ.get("KICAD_CLI_PATH")
-    if explicit:
-        resolved = shutil.which(explicit)
-        if resolved:
-            return resolved
-        if os.path.isfile(explicit) and os.access(explicit, os.X_OK):
-            return explicit
-    found = shutil.which("kicad-cli")
-    if found:
-        return found
-    for candidate in KICAD_CLI_CANDIDATES:
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    return None
-
-
 def probe_kicad_cli():
     path = locate_kicad_cli()
     if not path:
