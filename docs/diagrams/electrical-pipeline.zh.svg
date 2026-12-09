@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="950" viewBox="0 0 1500 950" role="img">
+  <defs>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#4B5563"/></marker>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#2F6DB5"/></marker>
+    <marker id="arrow-green" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#2E7D32"/></marker>
+    <marker id="arrow-purple" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#7E22CE"/></marker>
+    <marker id="arrow-orange" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#C2410C"/></marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#C62828"/></marker>
+    <marker id="arrow-amber" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#C77700"/></marker>
+    <marker id="arrow-teal" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#00695C"/></marker>
+    <marker id="arrow-neutral" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#6B7280"/></marker>
+  </defs>
+  <rect width="1500" height="950" fill="#FFFFFF"/>
+  <text x="750.0" y="34.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="18" font-weight="700" font-style="normal" fill="#1F2937">Thor：电子证据流水线</text>
+  <text x="750.0" y="58.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="normal" font-style="normal" fill="#5B6470">每个 KiCad 操作都是 Python 子进程，返回唯一的 JSON 证据信封。</text>
+  <rect x="50.0" y="120.0" width="300.0" height="470.0" rx="12" fill="#FCFBF7" stroke="#D8D4C8" stroke-width="1.2" stroke-dasharray="6,4" opacity="1"/>
+  <text x="68.0" y="142.0" text-anchor="start" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" font-style="normal" fill="#7A7164" letter-spacing="1.0">契约输入</text>
+  <rect x="70.0" y="154.0" width="260.0" height="42.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="200.0" y="178.6" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="600" font-style="normal" fill="#374151">schematicPath</text>
+  <rect x="70.0" y="210.0" width="260.0" height="42.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="200.0" y="234.6" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="600" font-style="normal" fill="#374151">boardPath</text>
+  <rect x="70.0" y="266.0" width="260.0" height="42.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="200.0" y="290.6" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="600" font-style="normal" fill="#374151">powerDc / powerBudget</text>
+  <rect x="70.0" y="322.0" width="260.0" height="42.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="200.0" y="346.6" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="600" font-style="normal" fill="#374151">输出目录</text>
+  <rect x="380.0" y="120.0" width="880.0" height="470.0" rx="12" fill="#FCFBF7" stroke="#D8D4C8" stroke-width="1.2" stroke-dasharray="6,4" opacity="1"/>
+  <text x="398.0" y="142.0" text-anchor="start" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" font-style="normal" fill="#7A7164" letter-spacing="1.0">导出与电气检查   ·   数据、几何与制造</text>
+  <rect x="400.0" y="154.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="595.0" y="186.9" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">校验路径</text>
+  <text x="595.0" y="199.1" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">文件存在 · 可读 · 有界</text>
+  <rect x="400.0" y="238.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="595.0" y="264.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">原理图 SVG</text>
+  <text x="595.0" y="277.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">kicad-cli sch export svg</text>
+  <text x="595.0" y="289.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">导线 · 引脚 · 网络</text>
+  <rect x="400.0" y="322.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="595.0" y="348.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">ERC</text>
+  <text x="595.0" y="361.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">JSON 报告 · 违规</text>
+  <text x="595.0" y="373.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">位号 / 网络 / 图纸路径</text>
+  <rect x="400.0" y="406.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="595.0" y="432.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">PCB 图纸</text>
+  <text x="595.0" y="445.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">kicad-cli pcb export svg</text>
+  <text x="595.0" y="457.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">F.Cu · B.Cu · 丝印 · 板框</text>
+  <rect x="400.0" y="490.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="595.0" y="516.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">DRC</text>
+  <text x="595.0" y="529.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">焊盘映射 · 位号/引脚/网络</text>
+  <text x="595.0" y="541.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">uuid + 位置回退</text>
+  <line x1="595.0" y1="224.0" x2="595.0" y2="236.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="595.0" y1="308.0" x2="595.0" y2="320.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="595.0" y1="392.0" x2="595.0" y2="404.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="595.0" y1="476.0" x2="595.0" y2="488.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <rect x="830.0" y="154.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="1025.0" y="180.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">BOM</text>
+  <text x="1025.0" y="193.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">kicad-cli sch export bom</text>
+  <text x="1025.0" y="205.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">行 · CSV · 数量</text>
+  <rect x="830.0" y="238.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="1025.0" y="264.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">网表</text>
+  <text x="1025.0" y="277.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">8 种格式 · 行数</text>
+  <text x="1025.0" y="289.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">元件 · 节点</text>
+  <rect x="830.0" y="322.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="1025.0" y="348.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">STEP</text>
+  <text x="1025.0" y="361.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">kicad-cli pcb export step</text>
+  <text x="1025.0" y="373.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">供 Magni 使用的板件实体</text>
+  <rect x="830.0" y="406.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="1025.0" y="432.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">制造包</text>
+  <text x="1025.0" y="445.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">Gerber · 钻孔 · 坐标</text>
+  <text x="1025.0" y="457.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">文件清单 · Edge.Cuts</text>
+  <rect x="830.0" y="490.0" width="390.0" height="70.0" rx="9" fill="#E8F1FB" stroke="#2F6DB5" stroke-width="1.5" opacity="1"/>
+  <text x="1025.0" y="516.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#163A63">DFM + DC</text>
+  <text x="1025.0" y="529.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">闭合板框 · 拼板 · 阻抗</text>
+  <text x="1025.0" y="541.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#3F5D7D">压降 · 负载窗口</text>
+  <line x1="1025.0" y1="224.0" x2="1025.0" y2="236.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="1025.0" y1="308.0" x2="1025.0" y2="320.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="1025.0" y1="392.0" x2="1025.0" y2="404.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="1025.0" y1="476.0" x2="1025.0" y2="488.0" stroke="#2F6DB5" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="350.0" y1="230.0" x2="398.0" y2="230.0" stroke="#4B5563" stroke-width="1.6" marker-end="url(#arrow-gray)"/>
+  <line x1="792.0" y1="189.0" x2="828.0" y2="189.0" stroke="#4B5563" stroke-width="1.6" marker-end="url(#arrow-gray)"/>
+  <rect x="1244.0" y="150.0" width="4.0" height="430.0" rx="1" fill="#2E7D32" stroke="none" stroke-width="0" opacity="1"/>
+  <path d="M 1220.0 189.0 L 1244.0 189.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 273.0 L 1244.0 273.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 357.0 L 1244.0 357.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 441.0 L 1244.0 441.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 525.0 L 1244.0 525.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 189.0 L 1244.0 189.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 273.0 L 1244.0 273.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 357.0 L 1244.0 357.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 441.0 L 1244.0 441.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <path d="M 1220.0 525.0 L 1244.0 525.0" fill="none" stroke="#2E7D32" stroke-width="1.1"/>
+  <line x1="1246.0" y1="365.0" x2="1262.0" y2="365.0" stroke="#2E7D32" stroke-width="1.6" marker-end="url(#arrow-green)"/>
+  <rect x="1262.0" y="265.0" width="200.0" height="200.0" rx="9" fill="#E8F5E9" stroke="#2E7D32" stroke-width="1.5" opacity="1"/>
+  <text x="1362.0" y="356.8" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" font-style="normal" fill="#1B5E20">JSON 证据</text>
+  <text x="1362.0" y="369.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#4A6B50">passed · evidence · library_version</text>
+  <text x="1362.0" y="381.2" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="normal" font-style="normal" fill="#4A6B50">errors → Heimdall / Kvasir</text>
+  <rect x="1229.0" y="239.4" width="48.1" height="14.6" rx="3" fill="#FFFFFF" stroke="none" stroke-width="0" opacity="0.92"/>
+  <text x="1253.0" y="250.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="8.6" font-weight="normal" font-style="normal" fill="#2E7D32">JSON 证据</text>
+  <rect x="50.0" y="620.0" width="1410.0" height="140.0" rx="12" fill="#FCFBF7" stroke="#D8D4C8" stroke-width="1.2" stroke-dasharray="6,4" opacity="1"/>
+  <text x="68.0" y="642.0" text-anchor="start" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" font-style="normal" fill="#7A7164" letter-spacing="1.0">保证</text>
+  <rect x="75.0" y="668.0" width="430.0" height="44.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="290.0" y="693.4" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" font-style="normal" fill="#374151">stdout 只有一个 JSON 对象</text>
+  <rect x="535.0" y="668.0" width="430.0" height="44.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="750.0" y="693.4" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" font-style="normal" fill="#374151">只传 argv，不拼接 shell</text>
+  <rect x="995.0" y="668.0" width="440.0" height="44.0" rx="6" fill="#F5F6F7" stroke="#6B7280" stroke-width="1.2" opacity="1"/>
+  <text x="1215.0" y="693.4" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" font-style="normal" fill="#374151">每个子进程由 ctx.effect 管理</text>
+  <text x="750.0" y="916.0" text-anchor="middle" font-family="Arial, 'Helvetica Neue', 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="normal" font-style="normal" fill="#5B6470">重计算留在 scripts/*.py · 缺 KiCad 返回 KICAD_MISSING · 不伪造几何</text>
+</svg>

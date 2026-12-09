@@ -8,6 +8,12 @@
 
 Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验与子进程 I/O；所有电子计算都在 `scripts/*.py` 中完成，通过 stdin 接收 JSON、stdout 返回唯一 JSON 证据对象。
 
+## 架构
+
+[![Thor 电子证据流水线](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-thor/main/docs/diagrams/electrical-pipeline.zh.svg)](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-thor/main/docs/diagrams/electrical-pipeline.zh.svg)
+
+*每个 KiCad 导出与检查都向唯一的 JSON 证据信封贡献结构化证据；缺失 KiCad 返回结构化错误。*
+
 ## 当前状态（Milestone 19-D：DFM 预检）
 
 | 工具 | 作用 | 依赖 |

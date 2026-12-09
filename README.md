@@ -8,6 +8,12 @@
 
 Hermod electrical executor. Node.js is only responsible for the DSH plugin lifecycle, parameter validation and child process I/O; all electrical computation is performed in `scripts/*.py`, receiving JSON via stdin and returning a single JSON evidence object via stdout.
 
+## Architecture
+
+[![Thor electrical evidence pipeline](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-thor/main/docs/diagrams/electrical-pipeline.en.svg)](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-thor/main/docs/diagrams/electrical-pipeline.en.svg)
+
+*Every KiCad export and check contributes structured evidence to one JSON envelope; missing KiCad is a structured error.*
+
 ## Current status (Milestone 19-D: DFM pre-check)
 
 | Tool | Purpose | Dependencies |

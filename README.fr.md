@@ -8,6 +8,12 @@
 
 Exécuteur électrique Hermod. Node.js ne gère que le cycle de vie du plugin DSH, la validation des paramètres et les E/S des processus enfants ; tous les calculs électriques sont effectués dans `scripts/*.py`, qui reçoivent du JSON via stdin et renvoient un unique objet de preuve JSON via stdout.
 
+## Architecture
+
+[![Pipeline de preuves électriques Thor](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-thor/main/docs/diagrams/electrical-pipeline.fr.svg)](https://raw.githubusercontent.com/Hermod-Engine/dsh-hermod-thor/main/docs/diagrams/electrical-pipeline.fr.svg)
+
+*Chaque export et contrôle KiCad contribue à une seule enveloppe de preuve JSON ; KiCad absent produit une erreur structurée.*
+
 ## État actuel (Jalon 19-D : pré-vérification DFM)
 
 | Outil | Rôle | Dépendances |
