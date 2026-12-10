@@ -14,7 +14,7 @@ Hermod electrical executor. Node.js is only responsible for the DSH plugin lifec
 
 *Every KiCad export and check contributes structured evidence to one JSON envelope; missing KiCad is a structured error.*
 
-## Current status (Milestone 25-C: schematic and PCB synthesis)
+## Current status (Milestone 25-E: envelope-aware PCB synthesis)
 
 | Tool | Purpose | Dependencies |
 |---|---|---|
@@ -95,6 +95,10 @@ The generated file embeds its symbols and opens without a project library. With 
 ## PCB synthesis (M25-C)
 
 `thor_generate_board` compiles the same specification into a deterministic two-layer `.kicad_pcb`. Components are placed in one row; every pin is a through-hole pad with a short F.Cu riser to a per-net B.Cu bus, vias join each riser to its bus, and an Edge.Cuts rectangle encloses the board. UUIDs derive from the same fixed namespace, so identical specifications produce byte-identical boards. With `validate:true`, Thor runs `kicad-cli pcb drc --format json --severity-all`; error-level violations or unconnected items fail with `DRC_ERROR` / `DRC_UNCONNECTED`, warnings remain evidence, and missing KiCad returns `KICAD_MISSING`. `details` contains `boardPath`, `bytes`, `widthMm` / `heightMm`, `componentCount`, `netCount`, `trackCount`, `viaCount`, `components`, `nets` and `drc{passed,errors,warnings,unconnected,reportPath}`. The placement and routing are a deterministic scaffold, not a production layout: area, impedance and thermal optimization remain later work. Installed-state verification: 7 components / 5 nets / 27 tracks / 22 vias on a 230.54 × 72.16 mm board; real `kicad-cli pcb drc` returned 0 errors / 0 unconnected / 7 footprint-library warnings. The generated board also passed the existing downstream tools: `thor_export_step` produced a 42,672 B STEP and `thor_export_pcb` produced a 73,067 B PCB SVG.
+
+## Envelope-aware layout (M25-E)
+
+`thor_generate_board` now reads `spec.mechanical.envelope`. Without an envelope it preserves the original single-row layout byte-for-byte. With an envelope it places components in a deterministic grid, chooses the fitting column count with the smallest board area, keeps a 4 mm clearance to the enclosure and an 8 mm board margin, centers the finished board on the origin, and routes every net on its own B.Cu bus. `details` adds `placement` (`row` / `grid`), `columns`, `rows`, `fitsEnvelope` and the parsed `envelope`; when no grid fits, it returns `BOARD_ENVELOPE_TOO_SMALL` with `requiredWidthMm` / `requiredDepthMm` and writes no board. Installed-state verification: a 120 × 80 × 30 mm envelope produced a 4 × 2 grid on a 70.32 × 58.16 mm board, real DRC reported 0 errors / 0 unconnected, the STEP bounding box was 70.32 × 58.16 × 1.52 mm, and Magni containment passed against the requirement envelope.
 
 ## PCB layer drawings
 
@@ -232,7 +236,7 @@ pnpm test
 pnpm build
 ```
 
-Tests actually start Python child processes, covering: normal JSON round-trip, missing script, path escape, missing interpreter, non-JSON output, timeout, cancellation, BOM success/failure, missing STEP toolchain, and the `hermod/executor-result` event; when Python is available, `toolchain.spec.ts` also asserts the platform candidate list (including deduplication). When `kicad-cli` is detected, fixtures additionally run real STEP export, ERC (0 violations), DRC (0 errors / warning evidence), a DRC error fixture (short circuit → `DRC_ERROR`, positional fallback mapping `ref`/`pin`/`net`), a DRC fixture with pad UUIDs (UUID mapping, `padsWithUuid=2`), plus BOM (1 row, `R1`/`Qty=1`), `kicadsexpr` netlist, manufacturing package (4 Gerbers / 1 drill / 1 coordinate row) export and DFM pre-check (20×20 mm closed board outline, 4×4=16 panel pieces, 53.52 Ω microstrip rule); it skips automatically when KiCad is absent. DC analysis (`thor_dc_analysis`) covers pass, overcurrent and invalid input, and does not need KiCad. Generated-schematic tests cover deterministic output, the no-I2C variant, invalid specifications and a real KiCad ERC run with zero errors. Generated-board tests cover byte-identical output, component/net/track/via counts and a real KiCad DRC run with zero errors and zero unconnected items. Linux (Ubuntu 24.04 + KiCad 10.0.8) has fully regressed 39/39.
+Tests actually start Python child processes, covering: normal JSON round-trip, missing script, path escape, missing interpreter, non-JSON output, timeout, cancellation, BOM success/failure, missing STEP toolchain, and the `hermod/executor-result` event; when Python is available, `toolchain.spec.ts` also asserts the platform candidate list (including deduplication). When `kicad-cli` is detected, fixtures additionally run real STEP export, ERC (0 violations), DRC (0 errors / warning evidence), a DRC error fixture (short circuit → `DRC_ERROR`, positional fallback mapping `ref`/`pin`/`net`), a DRC fixture with pad UUIDs (UUID mapping, `padsWithUuid=2`), plus BOM (1 row, `R1`/`Qty=1`), `kicadsexpr` netlist, manufacturing package (4 Gerbers / 1 drill / 1 coordinate row) export and DFM pre-check (20×20 mm closed board outline, 4×4=16 panel pieces, 53.52 Ω microstrip rule); it skips automatically when KiCad is absent. DC analysis (`thor_dc_analysis`) covers pass, overcurrent and invalid input, and does not need KiCad. Generated-schematic tests cover deterministic output, the no-I2C variant, invalid specifications and a real KiCad ERC run with zero errors. Generated-board tests cover byte-identical output, component/net/track/via counts, envelope grid placement, too-small envelope rejection and real KiCad DRC runs with zero errors and zero unconnected items. Linux (Ubuntu 24.04 + KiCad 10.0.8) has fully regressed 42/42.
 
 ## Local mounting into DSH
 

@@ -14,7 +14,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 *每个 KiCad 导出与检查都向唯一的 JSON 证据信封贡献结构化证据；缺失 KiCad 返回结构化错误。*
 
-## 当前状态（Milestone 25-C：原理图与 PCB 合成）
+## 当前状态（Milestone 25-E：包络感知 PCB 合成）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -95,6 +95,10 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 ## PCB 合成（M25-C）
 
 `thor_generate_board` 把同一规格编译为确定性的双层 `.kicad_pcb`。元件排成一行；每个引脚都是通孔焊盘，经短 F.Cu 竖直走线接到按网络分配的 B.Cu 水平总线，过孔连接竖直走线与总线，Edge.Cuts 矩形包围整板。UUID 由同一固定命名空间派生，同一规格生成逐字节相同的板文件。默认 `validate:true` 时，Thor 运行 `kicad-cli pcb drc --format json --severity-all`；error 级违规或未连接项以 `DRC_ERROR` / `DRC_UNCONNECTED` 失败，warning 仅作为证据，缺少 KiCad 返回 `KICAD_MISSING`。`details` 包含 `boardPath`、`bytes`、`widthMm` / `heightMm`、`componentCount`、`netCount`、`trackCount`、`viaCount`、`components`、`nets` 与 `drc{passed,errors,warnings,unconnected,reportPath}`。布局与布线是确定性的脚手架，不是量产布局：面积、阻抗与热优化留待后续。安装态验证：7 元件 / 5 网络 / 27 条走线 / 22 个过孔，板框 230.54 × 72.16 mm；真实 `kicad-cli pcb drc` 返回 0 error / 0 未连接 / 7 条封装库 warning。 生成的板也已通过现有下游工具：`thor_export_step` 产出 42,672 B STEP，`thor_export_pcb` 产出 73,067 B PCB SVG。
+
+## 包络感知布局（M25-E）
+
+`thor_generate_board` 现在读取 `spec.mechanical.envelope`。无包络时保持原单行布局并逐字节不变；有包络时按确定性网格放置元件，选择能容纳且面积最小的列数，保留 4 mm 外壳间隙与 8 mm 板边距，把成品板居中到原点，并为每个网络分配独立 B.Cu 总线。`details` 新增 `placement`（`row` / `grid`）、`columns`、`rows`、`fitsEnvelope` 与解析后的 `envelope`；无任何网格可容纳时返回 `BOARD_ENVELOPE_TOO_SMALL` 及 `requiredWidthMm` / `requiredDepthMm`，且不写板文件。安装态验证：120 × 80 × 30 mm 包络生成 4 × 2 网格、板框 70.32 × 58.16 mm，真实 DRC 0 error / 0 未连接，STEP 包围盒 70.32 × 58.16 × 1.52 mm，Magni 按需求包络容纳检查通过。
 
 ## PCB 图层图纸
 
@@ -232,7 +236,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件；`toolchain.spec.ts` 还会在 Python 可用时断言平台候选列表（含去重）。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。直流分析（`thor_dc_analysis`）覆盖通过、过流与非法输入，无需 KiCad。新增生成原理图测试覆盖确定性输出、无 I2C 变体、非法规格与真实 KiCad ERC 零错误。生成 PCB 测试覆盖逐字节一致、元件/网络/走线/过孔计数，以及真实 KiCad DRC 零错误与零未连接。Linux（Ubuntu 24.04 + KiCad 10.0.8）已完整回归 39/39。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件；`toolchain.spec.ts` 还会在 Python 可用时断言平台候选列表（含去重）。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。直流分析（`thor_dc_analysis`）覆盖通过、过流与非法输入，无需 KiCad。新增生成原理图测试覆盖确定性输出、无 I2C 变体、非法规格与真实 KiCad ERC 零错误。生成 PCB 测试覆盖逐字节一致、元件/网络/走线/过孔计数、包络网格布局、过小包络拒绝，以及真实 KiCad DRC 零错误与零未连接。Linux（Ubuntu 24.04 + KiCad 10.0.8）已完整回归 42/42。
 
 ## 本地挂载到 DSH
 

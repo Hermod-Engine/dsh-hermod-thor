@@ -60,6 +60,13 @@ const DESIGN_SPEC = {
   interfaces: [{ id: 'i2c', kind: 'i2c' }],
 }
 
+const ENVELOPE_SPEC = {
+  ...DESIGN_SPEC,
+  mechanical: {
+    envelope: { min: [-60, -40, -15], max: [60, 40, 15] },
+  },
+}
+
 const DEFAULT_PYTHON =
   process.env.THOR_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3')
 
@@ -313,6 +320,62 @@ describe('thor tools', () => {
     expect(readFileSync(second, 'utf8')).toBe(text)
   })
 
+  it('fits the board inside the mechanical envelope with a grid layout', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const dir = mkdtempSync(join(tmpdir(), 'thor-board-'))
+    const first = join(dir, 'first.kicad_pcb')
+    const second = join(dir, 'second.kicad_pcb')
+    const result = await execute(tool, {
+      spec: ENVELOPE_SPEC,
+      outputPath: first,
+      validate: false,
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.details).toMatchObject({
+      placement: 'grid',
+      columns: 3,
+      rows: 2,
+      fitsEnvelope: true,
+      envelope: { widthMm: 120, depthMm: 80, heightMm: 30 },
+      componentCount: 6,
+      netCount: 5,
+    })
+    expect(result.details.widthMm as number).toBeLessThanOrEqual(120 - 8)
+    expect(result.details.heightMm as number).toBeLessThanOrEqual(80 - 8)
+    const text = readFileSync(first, 'utf8')
+    expect(text).toContain('(kicad_pcb')
+
+    const again = await execute(tool, {
+      spec: ENVELOPE_SPEC,
+      outputPath: second,
+      validate: false,
+    })
+    expect(again.passed).toBe(true)
+    expect(readFileSync(second, 'utf8')).toBe(text)
+  })
+
+  it('rejects a board that cannot fit the mechanical envelope', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-board-')), 'small.kicad_pcb')
+    const result = await execute(tool, {
+      spec: {
+        ...DESIGN_SPEC,
+        mechanical: { envelope: { min: [-15, -10, -5], max: [15, 10, 5] } },
+      },
+      outputPath,
+      validate: false,
+    })
+
+    expect(result.passed).toBe(false)
+    expect(result.errors.map((error) => error.code)).toContain('BOARD_ENVELOPE_TOO_SMALL')
+    expect(result.details.requiredWidthMm).toEqual(expect.any(Number))
+    expect(result.details.requiredDepthMm).toEqual(expect.any(Number))
+    expect(existsSync(outputPath)).toBe(false)
+  })
+
   it('rejects a board design spec without a power input', async () => {
     const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_generate_board')
@@ -365,6 +428,32 @@ describe('thor tools', () => {
     expect(step.passed).toBe(true)
     expect(existsSync(step.details.resolvedOutputPath as string)).toBe(true)
     expect(step.details.bytes).toBeGreaterThan(1000)
+  })
+
+  itKicad('validates an envelope-aware board with real KiCad DRC', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-board-')), 'board.kicad_pcb')
+    const result = await execute(tool, {
+      spec: ENVELOPE_SPEC,
+      outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.details).toMatchObject({
+      placement: 'grid',
+      fitsEnvelope: true,
+    })
+    const drc = result.details.drc as {
+      passed: boolean
+      errors: unknown[]
+      unconnected: unknown[]
+    }
+    expect(drc).toEqual(
+      expect.objectContaining({ passed: true, errors: [], unconnected: [] }),
+    )
+    expect(existsSync(outputPath)).toBe(true)
   })
 
   it('reports the real toolchain without crashing', async () => {

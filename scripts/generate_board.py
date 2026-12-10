@@ -34,6 +34,12 @@ COMPONENT_SPACING = 32.0
 FIRST_X = 30.0
 COMPONENT_Y = 50.0
 BUS_START_Y = 80.0
+BUS_GAP = 8.0
+GRID_CELL_X = 16.0
+GRID_CELL_Y = 16.0
+GRID_ROW_OFFSET_X = 1.3
+BOARD_MARGIN = 8.0
+ENVELOPE_CLEARANCE = 4.0
 TRACK_WIDTH = 0.25
 VIA_SIZE = 0.8
 VIA_DRILL = 0.4
@@ -68,15 +74,134 @@ def text(value, default=""):
     return value.strip() if isinstance(value, str) else default
 
 
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def read_envelope(spec):
+    """Read the design spec's mechanical envelope, if it is usable."""
+    mechanical = spec.get("mechanical")
+    if not is_object(mechanical):
+        return None
+    envelope = mechanical.get("envelope")
+    if not is_object(envelope):
+        return None
+    low = envelope.get("min")
+    high = envelope.get("max")
+    if not isinstance(low, list) or not isinstance(high, list):
+        return None
+    if len(low) != 3 or len(high) != 3:
+        return None
+    if not all(is_number(value) for value in low + high):
+        return None
+    width = high[0] - low[0]
+    depth = high[1] - low[1]
+    height = high[2] - low[2]
+    if width <= 0 or depth <= 0 or height <= 0:
+        return None
+    return {
+        "min": low,
+        "max": high,
+        "widthMm": round(width, 2),
+        "depthMm": round(depth, 2),
+        "heightMm": round(height, 2),
+    }
+
+
+class EnvelopeTooSmall(Exception):
+    def __init__(self, envelope, required_width, required_depth):
+        super().__init__(
+            f"design needs at least {required_width:.2f} x {required_depth:.2f} mm "
+            f"inside a {envelope['widthMm']} x {envelope['depthMm']} mm envelope"
+        )
+        self.envelope = envelope
+        self.required_width = required_width
+        self.required_depth = required_depth
+
+
+def place_parts(parts, envelope, net_count):
+    """Assign part origins, using a grid when a mechanical envelope is present."""
+    if envelope is None:
+        for index, part in enumerate(parts):
+            part.pcb_x = FIRST_X + index * COMPONENT_SPACING
+            part.pcb_y = COMPONENT_Y
+        return {
+            "placement": "row",
+            "columns": len(parts),
+            "rows": 1,
+            "fitsEnvelope": None,
+            "envelope": None,
+        }
+
+    inner_width = envelope["widthMm"] - 2 * ENVELOPE_CLEARANCE
+    inner_depth = envelope["depthMm"] - 2 * ENVELOPE_CLEARANCE
+    inner_height = envelope["heightMm"] - 2 * ENVELOPE_CLEARANCE
+    if inner_width <= 0 or inner_depth <= 0 or inner_height < 1.6:
+        raise EnvelopeTooSmall(envelope, 1, 1)
+
+    max_pad_span = max(
+        (len(part.left) + len(part.right) - 1) * PAD_PITCH for part in parts
+    )
+    cell_x = max(GRID_CELL_X, max_pad_span + 6.0)
+    cell_y = GRID_CELL_Y
+    candidates = []
+    for columns in range(1, len(parts) + 1):
+        rows = (len(parts) + columns - 1) // columns
+        width = (
+            (columns - 1) * cell_x
+            + max_pad_span
+            + 2 * BOARD_MARGIN
+            + (rows - 1) * GRID_ROW_OFFSET_X
+        )
+        depth = (
+            (rows - 1) * cell_y
+            + PAD_Y
+            + BUS_GAP
+            + (max(1, net_count) - 1) * PAD_PITCH
+            + 2 * BOARD_MARGIN
+        )
+        candidates.append(
+            {
+                "columns": columns,
+                "rows": rows,
+                "width": width,
+                "depth": depth,
+                "area": width * depth,
+            }
+        )
+    fitting = [
+        candidate
+        for candidate in candidates
+        if candidate["width"] <= inner_width and candidate["depth"] <= inner_depth
+    ]
+    if not fitting:
+        best = min(candidates, key=lambda item: (item["area"], item["rows"], item["columns"]))
+        raise EnvelopeTooSmall(envelope, best["width"], best["depth"])
+    choice = min(fitting, key=lambda item: (item["area"], item["rows"], item["columns"]))
+
+    for index, part in enumerate(parts):
+        column = index % choice["columns"]
+        row = index // choice["columns"]
+        part.pcb_x = column * cell_x + row * GRID_ROW_OFFSET_X
+        part.pcb_y = row * cell_y
+    return {
+        "placement": "grid",
+        "columns": choice["columns"],
+        "rows": choice["rows"],
+        "fitsEnvelope": True,
+        "envelope": envelope,
+        "cellWidthMm": round(cell_x, 2),
+        "cellDepthMm": round(cell_y, 2),
+        "envelopeClearanceMm": ENVELOPE_CLEARANCE,
+    }
+
+
 def board_rows(parts, connections):
-    """Return placed pads and the pin-to-net map.
+    """Return placed pads.
 
     Each row is (part, pin_number, pin_name, local_x, local_y, absolute_x,
     absolute_y, net_name).
     """
-    for index, part in enumerate(parts):
-        part.pcb_x = FIRST_X + index * COMPONENT_SPACING
-        part.pcb_y = COMPONENT_Y
     pin_net = {}
     for part, side, index, net in connections:
         pins = part.left if side == "left" else part.right
@@ -104,13 +229,41 @@ def board_rows(parts, connections):
     return rows
 
 
-def render_board(parts, rows, nets, net_codes):
+def render_board(parts, rows, nets, net_codes, layout):
     xs = [row[5] for row in rows]
-    lane_y = {name: BUS_START_Y + index * PAD_PITCH for index, name in enumerate(nets)}
-    xmin = min(xs) - 18.0
-    xmax = max(xs) + 18.0
-    ymin = 30.0
-    ymax = max(lane_y.values()) + 12.0
+    if layout["placement"] == "grid":
+        bus_start = max(row[6] for row in rows) + BUS_GAP
+        xmin = min(xs) - BOARD_MARGIN
+        xmax = max(xs) + BOARD_MARGIN
+        ymin = min(part.pcb_y for part in parts) - BOARD_MARGIN
+        ymax = bus_start + (max(1, len(nets)) - 1) * PAD_PITCH + BOARD_MARGIN
+        dx = -(xmin + xmax) / 2
+        dy = -(ymin + ymax) / 2
+    else:
+        bus_start = BUS_START_Y
+        xmin = min(xs) - 18.0
+        xmax = max(xs) + 18.0
+        ymin = 30.0
+        ymax = bus_start + (max(1, len(nets)) - 1) * PAD_PITCH + 12.0
+        dx = 0.0
+        dy = 0.0
+
+    if dx != 0.0 or dy != 0.0:
+        for part in parts:
+            part.pcb_x += dx
+            part.pcb_y += dy
+        rows = [
+            (part, number, name, lx, ly, ax + dx, ay + dy, net)
+            for part, number, name, lx, ly, ax, ay, net in rows
+        ]
+        xs = [row[5] for row in rows]
+    xmin += dx
+    xmax += dx
+    ymin += dy
+    ymax += dy
+    lane_y = {
+        name: bus_start + index * PAD_PITCH + dy for index, name in enumerate(nets)
+    }
 
     footprints = []
     for part in parts:
@@ -203,6 +356,11 @@ def render_board(parts, rows, nets, net_codes):
         "viaCount": len(vias),
         "componentCount": len(parts),
         "netCount": len(nets),
+        "placement": layout["placement"],
+        "columns": layout["columns"],
+        "rows": layout["rows"],
+        "fitsEnvelope": layout["fitsEnvelope"],
+        "envelope": layout["envelope"],
     }
 
 
@@ -343,10 +501,40 @@ def main():
         parts, connections, notes, _input_net, _regulated_net, _sensor_net = build_circuit(spec)
         # Power flags are schematic-only; they have no physical footprint.
         parts = [part for part in parts if not part.reference.startswith("#")]
+        envelope = read_envelope(spec)
+        net_count = len({net for _part, _side, _index, net in connections})
+        layout = place_parts(parts, envelope, net_count)
         rows = board_rows(parts, connections)
         nets = sorted({row[7] for row in rows})
         net_codes = {name: index + 1 for index, name in enumerate(nets)}
-        document, facts = render_board(parts, rows, nets, net_codes)
+        document, facts = render_board(parts, rows, nets, net_codes, layout)
+    except EnvelopeTooSmall as exc:
+        emit(
+            False,
+            [
+                {
+                    "kind": "envelope",
+                    "detail": (
+                        f"mechanical envelope {exc.envelope['widthMm']} x "
+                        f"{exc.envelope['depthMm']} mm is too small for the supported circuit"
+                    ),
+                }
+            ],
+            [
+                {
+                    "code": "BOARD_ENVELOPE_TOO_SMALL",
+                    "message": str(exc),
+                }
+            ],
+            {
+                "outputPath": output_path,
+                "envelope": exc.envelope,
+                "requiredWidthMm": round(exc.required_width, 2),
+                "requiredDepthMm": round(exc.required_depth, 2),
+                "envelopeClearanceMm": ENVELOPE_CLEARANCE,
+            },
+        )
+        return 0
     except Exception as exc:  # noqa: BLE001 - report specification errors
         emit(
             False,
