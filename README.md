@@ -20,7 +20,7 @@ Hermod electrical executor. Node.js is only responsible for the DSH plugin lifec
 |---|---|---|
 | `thor_check_environment` | Detect Python / `kicad-cli` / `pcbnew`, return toolchain capabilities and versions | None |
 | `thor_lint_bom` | Validate BOM: missing/duplicate reference designators, missing MPN, invalid quantity; return normalized BOM | Python standard library only |
-| `thor_export_step` | Invoke `kicad-cli pcb export step` to export STEP; returns structured `KICAD_MISSING` when KiCad is absent | KiCad (optional) |
+| `thor_export_step` | Invoke `kicad-cli pcb export step` to export STEP; returns structured `KICAD_MISSING` when KiCad is absent, and reports an absolute `resolvedOutputPath` plus `bytes` | KiCad (optional) |
 | `thor_run_erc` | Run `kicad-cli sch erc --format json`, return error/warning counts and per-violation evidence | KiCad (optional) |
 | `thor_run_drc` | Run `kicad-cli pcb drc --format json`, including unconnected items and schematic parity | KiCad (optional) |
 | `thor_export_bom` | Invoke `kicad-cli sch export bom` to export CSV and parse it into a row-by-row BOM | KiCad (optional) |

@@ -101,6 +101,7 @@ def main() -> int:
         return 0
 
     output = output_path if isinstance(output_path, str) and output_path.strip() else os.path.splitext(project_path)[0] + ".step"
+    output = os.path.abspath(output)
     details["resolvedOutputPath"] = output
 
     try:
@@ -144,6 +145,7 @@ def main() -> int:
         return 0
 
     size = os.path.getsize(output)
+    details["bytes"] = size
     emit(
         True,
         [

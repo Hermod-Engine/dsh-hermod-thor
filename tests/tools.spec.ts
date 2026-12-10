@@ -364,6 +364,7 @@ describe('thor tools', () => {
     })
     expect(step.passed).toBe(true)
     expect(existsSync(step.details.resolvedOutputPath as string)).toBe(true)
+    expect(step.details.bytes).toBeGreaterThan(1000)
   })
 
   it('reports the real toolchain without crashing', async () => {
@@ -453,6 +454,7 @@ describe('thor tools', () => {
     expect(result.evidence.some((item) => item.kind === 'step')).toBe(true)
     expect(existsSync(outputPath)).toBe(true)
     expect(statSync(outputPath).size).toBeGreaterThan(1000)
+    expect(result.details.bytes).toBe(statSync(outputPath).size)
   })
 
   itKicad('runs real ERC and DRC JSON reports when kicad-cli is installed', async () => {

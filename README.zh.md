@@ -20,7 +20,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 |---|---|---|
 | `thor_check_environment` | 探测 Python / `kicad-cli` / `pcbnew`，返回工具链能力与版本 | 无 |
 | `thor_lint_bom` | 校验 BOM：位号缺失/重复、MPN 缺失、数量非法；返回归一化 BOM | 仅 Python 标准库 |
-| `thor_export_step` | 调用 `kicad-cli pcb export step` 导出 STEP；KiCad 缺失时返回结构化 `KICAD_MISSING` | KiCad（可选） |
+| `thor_export_step` | 调用 `kicad-cli pcb export step` 导出 STEP；KiCad 缺失时返回结构化 `KICAD_MISSING`，并返回绝对 `resolvedOutputPath` 与 `bytes` | KiCad（可选） |
 | `thor_run_erc` | 运行 `kicad-cli sch erc --format json`，返回错误/警告计数与逐条违规证据 | KiCad（可选） |
 | `thor_run_drc` | 运行 `kicad-cli pcb drc --format json`，包含未连接项与原理图一致性 | KiCad（可选） |
 | `thor_export_bom` | 调用 `kicad-cli sch export bom` 导出 CSV 并解析为逐行 BOM | KiCad（可选） |

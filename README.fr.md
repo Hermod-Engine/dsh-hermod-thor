@@ -20,7 +20,7 @@ Exécuteur électrique Hermod. Node.js ne gère que le cycle de vie du plugin DS
 |---|---|---|
 | `thor_check_environment` | Détecter Python / `kicad-cli` / `pcbnew`, renvoyer les capacités et versions de la chaîne d'outils | Aucune |
 | `thor_lint_bom` | Valider la BOM : références manquantes/dupliquées, MPN manquant, quantité invalide ; renvoyer la BOM normalisée | Bibliothèque standard Python uniquement |
-| `thor_export_step` | Appeler `kicad-cli pcb export step` pour exporter un STEP ; renvoie `KICAD_MISSING` structuré en l'absence de KiCad | KiCad (facultatif) |
+| `thor_export_step` | Appeler `kicad-cli pcb export step` pour exporter un STEP ; renvoie `KICAD_MISSING` structuré en l'absence de KiCad, avec un `resolvedOutputPath` absolu et `bytes` | KiCad (facultatif) |
 | `thor_run_erc` | Exécuter `kicad-cli sch erc --format json`, renvoyer les compteurs d'erreurs/avertissements et la preuve par violation | KiCad (facultatif) |
 | `thor_run_drc` | Exécuter `kicad-cli pcb drc --format json`, y compris les éléments non connectés et la cohérence schématique | KiCad (facultatif) |
 | `thor_export_bom` | Appeler `kicad-cli sch export bom` pour exporter un CSV et l'analyser en BOM ligne par ligne | KiCad (facultatif) |
