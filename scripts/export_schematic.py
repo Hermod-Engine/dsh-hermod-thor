@@ -128,13 +128,17 @@ def parse_netlist(document):
     components_node = child(document, "components")
     components = []
     for comp in children(components_node or [], "comp"):
-        components.append(
-            {
-                "ref": scalar(child(comp, "ref")),
-                "value": scalar(child(comp, "value")),
-                "footprint": scalar(child(comp, "footprint")),
-            }
-        )
+        entry = {
+            "ref": scalar(child(comp, "ref")),
+            "value": scalar(child(comp, "value")),
+        }
+        footprint = scalar(child(comp, "footprint"))
+        # KiCad omits the footprint node entirely for schematic-only symbols;
+        # do not emit a null field, because the canvas contract requires a
+        # string when footprint is present.
+        if isinstance(footprint, str):
+            entry["footprint"] = footprint
+        components.append(entry)
 
     nets_node = child(document, "nets")
     nets = []

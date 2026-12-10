@@ -265,6 +265,56 @@ export function createExportPcbTool(deps: ThorToolDeps): ToolDefinition {
   })
 }
 
+export function createGenerateSchematicTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_generate_schematic',
+    description:
+      'Generate a deterministic KiCad schematic from a Hermod design specification and validate it with real kicad-cli ERC. Supports the beta circuit vocabulary (power input, 3.3 V regulation, one MCU, I2C sensors/display, pull-ups, ground flag); missing KiCad returns KICAD_MISSING instead of claiming a validated schematic.',
+    parameters: {
+      spec: {
+        type: 'object',
+        required: true,
+        additionalProperties: true,
+        description:
+          'Design specification from Heimdall buildDesignSpec: requirement, blocks, power.rails, interfaces, firmware, artifacts and gaps.',
+      },
+      outputPath: {
+        type: 'string',
+        description:
+          'Optional .kicad_sch output path; defaults to <outputDir>/schematic.kicad_sch or a temp directory.',
+      },
+      outputDir: {
+        type: 'string',
+        description: 'Optional output directory when outputPath is omitted.',
+      },
+      validate: {
+        type: 'boolean',
+        description: 'Run kicad-cli ERC after writing; defaults to true.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.generateSchematic(
+        {
+          spec: args.spec as Record<string, unknown>,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.outputDir === undefined ? {} : { outputDir: args.outputDir }),
+          ...(args.validate === undefined ? {} : { validate: args.validate }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
 export function createExportSchematicTool(deps: ThorToolDeps): ToolDefinition {
   return defineTool({
     name: 'thor_export_schematic',

@@ -47,6 +47,16 @@ export interface ExportSchematicRequest {
   kicadCliPath?: string
 }
 
+export interface GenerateSchematicRequest {
+  /** Heimdall's design specification (`buildDesignSpec` output). */
+  spec: Record<string, unknown>
+  outputPath?: string
+  outputDir?: string
+  /** Run KiCad ERC immediately after writing; defaults to true. */
+  validate?: boolean
+  kicadCliPath?: string
+}
+
 export interface ExportPcbRequest {
   projectPath: string
   outputPath?: string
@@ -226,6 +236,18 @@ export class ThorService {
           ? {}
           : { kicadCliPath: request.kicadCliPath }),
       },
+      signal,
+    )
+  }
+
+  async generateSchematic(
+    request: GenerateSchematicRequest,
+    signal: AbortSignal,
+  ): Promise<ThorResult> {
+    return await this.#run(
+      'thor_generate_schematic',
+      'generate_schematic.py',
+      request,
       signal,
     )
   }

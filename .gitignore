@@ -5,6 +5,7 @@ coverage/
 *.tsbuildinfo
 
 # Local toolchains and caches
+.hermod/
 .venv/
 __pycache__/
 *.pyc

@@ -37,6 +37,29 @@ const KICAD_CLI = [
 ].find((path): path is string => typeof path === 'string' && existsSync(path))
 const itKicad = KICAD_CLI === undefined ? it.skip : it
 
+const DESIGN_SPEC = {
+  requirement: { name: 'Environmental sensor' },
+  blocks: [
+    { id: 'power-input', title: 'Power input', selectionType: 'power.input' },
+    { id: 'power-regulation', title: '3.3 V regulation', selectionType: 'power.regulation' },
+    { id: 'mcu', title: 'Main controller', selectionType: 'compute.mcu' },
+    {
+      id: 'sensor-temperature',
+      title: 'Temperature sensing',
+      selectionType: 'sense.temperature.i2c',
+    },
+  ],
+  power: {
+    inputVoltageV: 5,
+    source: 'usb',
+    rails: [
+      { id: 'vin', label: '5 V USB input', voltageV: 5 },
+      { id: 'v3v3', label: '3.3 V regulated rail', voltageV: 3.3 },
+    ],
+  },
+  interfaces: [{ id: 'i2c', kind: 'i2c' }],
+}
+
 const DEFAULT_PYTHON =
   process.env.THOR_TEST_PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3')
 
@@ -119,6 +142,7 @@ describe('thor tools', () => {
       'thor_export_pcb',
       'thor_export_schematic',
       'thor_export_step',
+      'thor_generate_schematic',
       'thor_lint_bom',
       'thor_run_drc',
       'thor_run_erc',
@@ -167,6 +191,89 @@ describe('thor tools', () => {
     const invalid = await execute(tool, { rails: [] })
     expect(invalid.passed).toBe(false)
     expect(invalid.errors.map((error) => error.code)).toEqual(['INVALID_POWER_DC'])
+  })
+
+  it('generates a deterministic schematic without requiring KiCad', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_schematic')
+    const dir = mkdtempSync(join(tmpdir(), 'thor-generate-'))
+    const first = join(dir, 'first.kicad_sch')
+    const second = join(dir, 'second.kicad_sch')
+    const result = await execute(tool, {
+      spec: DESIGN_SPEC,
+      outputPath: first,
+      validate: false,
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.details.schematicPath).toBe(first)
+    expect(result.details.componentCount).toBe(7)
+    expect(result.details.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: 'J1' }),
+        expect.objectContaining({ ref: 'U1' }),
+        expect.objectContaining({ ref: 'U2' }),
+        expect.objectContaining({ ref: 'U3' }),
+        expect.objectContaining({ ref: 'R1' }),
+        expect.objectContaining({ ref: 'R2' }),
+      ]),
+    )
+    const text = readFileSync(first, 'utf8')
+    expect(text).toContain('(kicad_sch')
+    expect(text).toContain('hermod:MCU')
+    expect(text).toContain('"SDA"')
+
+    const again = await execute(tool, {
+      spec: DESIGN_SPEC,
+      outputPath: second,
+      validate: false,
+    })
+    expect(again.passed).toBe(true)
+    expect(readFileSync(second, 'utf8')).toBe(text)
+  })
+
+  it('rejects a design spec without a power input', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_schematic')
+    const result = await execute(tool, {
+      spec: { requirement: { name: 'No power' }, blocks: [] },
+      outputPath: join(mkdtempSync(join(tmpdir(), 'thor-generate-')), 'bad.kicad_sch'),
+      validate: false,
+    })
+    expect(result.passed).toBe(false)
+    expect(result.errors.map((error) => error.code)).toContain('INVALID_DESIGN_SPEC')
+  })
+
+  itKicad('validates a generated schematic with real KiCad ERC', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_schematic')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-generate-')), 'schematic.kicad_sch')
+    const result = await execute(tool, {
+      spec: DESIGN_SPEC,
+      outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.errors).toEqual([])
+    expect(result.details.erc).toEqual(
+      expect.objectContaining({ passed: true, errors: [] }),
+    )
+    expect(existsSync(outputPath)).toBe(true)
+
+    const exportTool = tools.find((entry) => entry.name === 'thor_export_schematic')
+    const exported = await execute(exportTool, {
+      projectPath: outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(exported.passed).toBe(true)
+    expect(exported.details.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: 'J1' }),
+        expect.objectContaining({ ref: 'U2' }),
+        expect.objectContaining({ ref: 'R1' }),
+      ]),
+    )
   })
 
   it('reports the real toolchain without crashing', async () => {

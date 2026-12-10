@@ -14,7 +14,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 *每个 KiCad 导出与检查都向唯一的 JSON 证据信封贡献结构化证据；缺失 KiCad 返回结构化错误。*
 
-## 当前状态（Milestone 19-D：DFM 预检）
+## 当前状态（Milestone 25-B：原理图合成）
 
 | 工具 | 作用 | 依赖 |
 |---|---|---|
@@ -26,6 +26,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_export_bom` | 调用 `kicad-cli sch export bom` 导出 CSV 并解析为逐行 BOM | KiCad（可选） |
 | `thor_export_netlist` | 调用 `kicad-cli sch export netlist` 导出网表（sexpr/xml/spice 等 8 种格式） | KiCad（可选） |
 | `thor_export_schematic` | 调用 `kicad-cli sch export svg` 导出原理图，并解析 kicadsexpr 网表为元件/网络数据 | KiCad（可选） |
+| `thor_generate_schematic` | 把 Heimdall 设计规格编译为确定性的内嵌符号 KiCad 原理图，并用真实 ERC 校验 | KiCad（校验时需要） |
 | `thor_export_pcb` | 调用 `kicad-cli pcb export svg --mode-single` 导出 PCB 图层图纸；默认 `F.Cu,B.Cu,F.Silkscreen,Edge.Cuts` | KiCad（可选） |
 | `thor_export_manufacturing` | 调用 `kicad-cli pcb export gerbers/drill/pos` 导出 Gerber、Excellon 钻孔与 CSV 贴片坐标，返回文件清单与尺寸 | KiCad（可选） |
 | `thor_dc_analysis` | 电源轨集总直流分析：串阻压降、负载电压窗口与电流预算 | 仅 Python 标准库 |
@@ -83,6 +84,12 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 `thor_export_schematic` 先调用 `kicad-cli sch export svg --exclude-drawing-sheet --no-background-color`（输出为目录，文件名为 `<stem>.svg`），再用 `kicad-cli sch export netlist --format kicadsexpr` 导出并解析网表，返回 `svgPath` / `svgBytes` / `pages`、`components`、`nets`（`code` / `name` / `class` / `nodes[{ref,pin,pintype}]`）以及 `componentCount` / `netCount` / `truncated`。默认输出到确定性的临时目录 `<tmp>/hermod-schematic/<stem>-<pathHash>`。
 
 同时解析源 `.kicad_sch` 的几何连通性：读取 `lib_symbols` 引脚偏移、符号实例的 `at`/`mirror`、导线、结点与标签，按坐标连通性把线段/引脚/标签并查集分组，再与网表节点集合匹配，返回 `wires[{code,name,x1,y1,x2,y2}]`、`pins[{ref,pin,x,y,netCode,netName}]`、`wireCount` 与 `geometryTruncated`（导线/引脚各截断 2000 条）。坐标与 KiCad SVG 的导线路径一致（mm），画布据此把网络高亮扩展到导线；KiCad SVG 本身仍不携带网络 id，`<desc>` 参考位号匹配保留为元件级高亮。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`、`SCHEMATIC_PARSE_FAILED`。
+
+## 原理图合成（M25-B）
+
+`thor_generate_schematic` 接收 Heimdall 的设计规格，不依赖外部模板直接写出完整 `.kicad_sch`。它把测试版支持的电路词汇——电源输入、可选 3.3 V LDO、一个 MCU、I2C 传感器/显示、两个上拉电阻与地电源标志——映射为内嵌符号、导线与命名网络标签。UUID 由固定命名空间与需求名称派生，同一规格生成逐字节相同的文件。
+
+生成文件内嵌符号，无需项目符号库即可打开。默认 `validate:true` 时，Thor 立即运行 `kicad-cli sch erc --format json --severity-all`；任何 error 级违规返回 `passed:false` 与 `ERC_ERROR`，warning 仅作为证据。要求校验但缺少 KiCad 时返回 `KICAD_MISSING`。`details` 包含 `schematicPath`、`bytes`、`components`、`connections`、`erc{passed,errors,warnings,reportPath}` 与 `notes`。这是确定性脚手架，不是数据手册级电路：具体 MPN、引脚映射与 PCB 布局仍来自选型和后续产物。安装态验证：DSH profile 为环境监测需求生成 20,490 B 原理图；真实 `kicad-cli sch erc` 返回 0 error / 8 library warning，`kicad-cli sch export netlist` 与 `canvas.schematic` 暴露 7 元件 / 5 网络 / 23 条导线。
 
 ## PCB 图层图纸
 
@@ -220,7 +227,7 @@ pnpm test
 pnpm build
 ```
 
-测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件；`toolchain.spec.ts` 还会在 Python 可用时断言平台候选列表（含去重）。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。直流分析（`thor_dc_analysis`）覆盖通过、过流与非法输入，无需 KiCad。Linux（Ubuntu 24.04 + KiCad 10.0.8）已完整回归 33/33。
+测试会真实启动 Python 子进程，覆盖：正常 JSON 往返、脚本缺失、路径逃逸、解释器缺失、非 JSON 输出、超时、取消、BOM 成功/失败、STEP 工具链缺失，以及 `hermod/executor-result` 事件；`toolchain.spec.ts` 还会在 Python 可用时断言平台候选列表（含去重）。检测到 `kicad-cli` 时，额外用夹具跑真实 STEP 导出、ERC（0 违规）、DRC（0 error / warning 证据）、DRC 错误夹具（短路 → `DRC_ERROR`、位置回退映射 `ref`/`pin`/`net`）、带焊盘 UUID 的 DRC 夹具（UUID 映射、`padsWithUuid=2`），以及 BOM（1 行、`R1`/`Qty=1`）、`kicadsexpr` 网表、制造包（4 Gerber / 1 钻孔 / 1 坐标行）导出与 DFM 预检（20×20 mm 闭合板框、4×4=16 片拼板、53.52 Ω 微带规则）；无 KiCad 环境自动跳过。直流分析（`thor_dc_analysis`）覆盖通过、过流与非法输入，无需 KiCad。新增生成原理图测试覆盖确定性输出、无 I2C 变体、非法规格与真实 KiCad ERC 零错误。Linux（Ubuntu 24.04 + KiCad 10.0.8）已完整回归 36/36。
 
 ## 本地挂载到 DSH
 

@@ -14,7 +14,7 @@ Hermod electrical executor. Node.js is only responsible for the DSH plugin lifec
 
 *Every KiCad export and check contributes structured evidence to one JSON envelope; missing KiCad is a structured error.*
 
-## Current status (Milestone 19-D: DFM pre-check)
+## Current status (Milestone 25-B: schematic synthesis)
 
 | Tool | Purpose | Dependencies |
 |---|---|---|
@@ -26,6 +26,7 @@ Hermod electrical executor. Node.js is only responsible for the DSH plugin lifec
 | `thor_export_bom` | Invoke `kicad-cli sch export bom` to export CSV and parse it into a row-by-row BOM | KiCad (optional) |
 | `thor_export_netlist` | Invoke `kicad-cli sch export netlist` to export a netlist (8 formats such as sexpr/xml/spice) | KiCad (optional) |
 | `thor_export_schematic` | Invoke `kicad-cli sch export svg` to export the schematic, and parse the kicadsexpr netlist into component/net data | KiCad (optional) |
+| `thor_generate_schematic` | Compile a Heimdall design specification into a deterministic embedded-symbol KiCad schematic and validate it with real ERC | KiCad (for validation) |
 | `thor_export_pcb` | Invoke `kicad-cli pcb export svg --mode-single` to export PCB layer drawings; defaults to `F.Cu,B.Cu,F.Silkscreen,Edge.Cuts` | KiCad (optional) |
 | `thor_export_manufacturing` | Invoke `kicad-cli pcb export gerbers/drill/pos` to export Gerber, Excellon drill and CSV pick-and-place coordinates, returning the file list and sizes | KiCad (optional) |
 | `thor_dc_analysis` | Lumped DC analysis of power rails: series-resistance voltage drop, load voltage windows and current budget | Python standard library only |
@@ -83,6 +84,12 @@ Pass rules: the presence of any `error`-level violation, unconnected item (`DRC_
 `thor_export_schematic` first invokes `kicad-cli sch export svg --exclude-drawing-sheet --no-background-color` (the output is a directory, with file name `<stem>.svg`), then exports and parses the netlist with `kicad-cli sch export netlist --format kicadsexpr`, returning `svgPath` / `svgBytes` / `pages`, `components`, `nets` (`code` / `name` / `class` / `nodes[{ref,pin,pintype}]`) and `componentCount` / `netCount` / `truncated`. It outputs by default to a deterministic temporary directory `<tmp>/hermod-schematic/<stem>-<pathHash>`.
 
 It also parses the geometric connectivity of the source `.kicad_sch`: it reads `lib_symbols` pin offsets, symbol instance `at`/`mirror`, wires, junctions and labels, groups segments/pins/labels by coordinate connectivity (union-find), then matches them against the netlist node sets, returning `wires[{code,name,x1,y1,x2,y2}]`, `pins[{ref,pin,x,y,netCode,netName}]`, `wireCount` and `geometryTruncated` (wires/pins are each truncated at 2000 entries). Coordinates match KiCad SVG wire paths (mm), so the canvas can extend net highlighting to wires; KiCad SVG itself does not carry net ids, so `<desc>` reference designator matching remains component-level highlighting. Error codes: `KICAD_MISSING`, `INPUT_NOT_FOUND`, `INVALID_INPUT`, `SCHEMATIC_EXPORT_FAILED`, `NETLIST_EXPORT_FAILED`, `NETLIST_PARSE_FAILED`, `SCHEMATIC_PARSE_FAILED`.
+
+## Schematic synthesis (M25-B)
+
+`thor_generate_schematic` takes Heimdall's design specification and writes a complete `.kicad_sch` without an external template. It maps the supported beta vocabulary — power input, optional 3.3 V LDO, one MCU, I2C sensors/display, two pull-ups and a ground power flag — into embedded symbols, wires and named net labels. UUIDs derive from a fixed namespace and the requirement name, so the same specification produces byte-identical output.
+
+The generated file embeds its symbols and opens without a project library. With the default `validate:true`, Thor immediately runs `kicad-cli sch erc --format json --severity-all`; any error-level violation returns `passed:false` with `ERC_ERROR` entries, while warnings remain evidence. `KICAD_MISSING` is returned when validation is requested without KiCad. `details` contains `schematicPath`, `bytes`, `components`, `connections`, `erc{passed,errors,warnings,reportPath}` and `notes`. This is a deterministic scaffold, not a datasheet-accurate circuit: concrete MPNs, pin maps and PCB layout still come from component selection and later artifacts. Installed-state verification: the DSH profile generated a 20,490 B schematic for an environmental requirement; real `kicad-cli sch erc` returned 0 errors / 8 library warnings, and `kicad-cli sch export netlist` + `canvas.schematic` exposed 7 components / 5 nets / 23 wires.
 
 ## PCB layer drawings
 
@@ -220,7 +227,7 @@ pnpm test
 pnpm build
 ```
 
-Tests actually start Python child processes, covering: normal JSON round-trip, missing script, path escape, missing interpreter, non-JSON output, timeout, cancellation, BOM success/failure, missing STEP toolchain, and the `hermod/executor-result` event; when Python is available, `toolchain.spec.ts` also asserts the platform candidate list (including deduplication). When `kicad-cli` is detected, fixtures additionally run real STEP export, ERC (0 violations), DRC (0 errors / warning evidence), a DRC error fixture (short circuit → `DRC_ERROR`, positional fallback mapping `ref`/`pin`/`net`), a DRC fixture with pad UUIDs (UUID mapping, `padsWithUuid=2`), plus BOM (1 row, `R1`/`Qty=1`), `kicadsexpr` netlist, manufacturing package (4 Gerbers / 1 drill / 1 coordinate row) export and DFM pre-check (20×20 mm closed board outline, 4×4=16 panel pieces, 53.52 Ω microstrip rule); it skips automatically when KiCad is absent. DC analysis (`thor_dc_analysis`) covers pass, overcurrent and invalid input, and does not need KiCad. Linux (Ubuntu 24.04 + KiCad 10.0.8) has fully regressed 33/33.
+Tests actually start Python child processes, covering: normal JSON round-trip, missing script, path escape, missing interpreter, non-JSON output, timeout, cancellation, BOM success/failure, missing STEP toolchain, and the `hermod/executor-result` event; when Python is available, `toolchain.spec.ts` also asserts the platform candidate list (including deduplication). When `kicad-cli` is detected, fixtures additionally run real STEP export, ERC (0 violations), DRC (0 errors / warning evidence), a DRC error fixture (short circuit → `DRC_ERROR`, positional fallback mapping `ref`/`pin`/`net`), a DRC fixture with pad UUIDs (UUID mapping, `padsWithUuid=2`), plus BOM (1 row, `R1`/`Qty=1`), `kicadsexpr` netlist, manufacturing package (4 Gerbers / 1 drill / 1 coordinate row) export and DFM pre-check (20×20 mm closed board outline, 4×4=16 panel pieces, 53.52 Ω microstrip rule); it skips automatically when KiCad is absent. DC analysis (`thor_dc_analysis`) covers pass, overcurrent and invalid input, and does not need KiCad. Generated-schematic tests cover deterministic output, the no-I2C variant, invalid specifications and a real KiCad ERC run with zero errors. Linux (Ubuntu 24.04 + KiCad 10.0.8) has fully regressed 36/36.
 
 ## Local mounting into DSH
 
