@@ -142,6 +142,7 @@ describe('thor tools', () => {
       'thor_export_pcb',
       'thor_export_schematic',
       'thor_export_step',
+      'thor_generate_board',
       'thor_generate_schematic',
       'thor_lint_bom',
       'thor_run_drc',
@@ -274,6 +275,95 @@ describe('thor tools', () => {
         expect.objectContaining({ ref: 'R1' }),
       ]),
     )
+  })
+
+  it('generates a deterministic connected board without requiring KiCad', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const dir = mkdtempSync(join(tmpdir(), 'thor-board-'))
+    const first = join(dir, 'first.kicad_pcb')
+    const second = join(dir, 'second.kicad_pcb')
+    const result = await execute(tool, {
+      spec: DESIGN_SPEC,
+      outputPath: first,
+      validate: false,
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.details.boardPath).toBe(first)
+    expect(result.details.componentCount).toBe(6)
+    expect(result.details.netCount).toBe(5)
+    expect(result.details.components).toEqual(['J1', 'U1', 'U2', 'U3', 'R1', 'R2'])
+    expect(result.details.nets).toEqual(['+3V3', 'GND', 'SCL', 'SDA', 'VIN'])
+    expect(result.details.trackCount).toBe(23)
+    expect(result.details.viaCount).toBe(18)
+    expect(result.details.layers).toEqual(['F.Cu', 'B.Cu'])
+    const text = readFileSync(first, 'utf8')
+    expect(text).toContain('(kicad_pcb')
+    expect(text).toContain('hermod:THT_U2')
+    expect(text).toContain('"SDA"')
+    expect(text).toContain('"Edge.Cuts"')
+
+    const again = await execute(tool, {
+      spec: DESIGN_SPEC,
+      outputPath: second,
+      validate: false,
+    })
+    expect(again.passed).toBe(true)
+    expect(readFileSync(second, 'utf8')).toBe(text)
+  })
+
+  it('rejects a board design spec without a power input', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const result = await execute(tool, {
+      spec: { requirement: { name: 'No power' }, blocks: [] },
+      outputPath: join(mkdtempSync(join(tmpdir(), 'thor-board-')), 'bad.kicad_pcb'),
+      validate: false,
+    })
+    expect(result.passed).toBe(false)
+    expect(result.errors.map((error) => error.code)).toContain('INVALID_DESIGN_SPEC')
+  })
+
+  itKicad('validates a generated board with real KiCad DRC', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-board-')), 'board.kicad_pcb')
+    const result = await execute(tool, {
+      spec: DESIGN_SPEC,
+      outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+
+    expect(result.passed).toBe(true)
+    expect(result.errors).toEqual([])
+    const drc = result.details.drc as {
+      passed: boolean
+      errors: unknown[]
+      unconnected: unknown[]
+      warnings: { severity: string }[]
+    }
+    expect(drc).toEqual(
+      expect.objectContaining({ passed: true, errors: [], unconnected: [] }),
+    )
+    expect(drc.warnings.every((entry) => entry.severity === 'warning')).toBe(true)
+    expect(existsSync(outputPath)).toBe(true)
+
+    const pcbTool = tools.find((entry) => entry.name === 'thor_export_pcb')
+    const pcb = await execute(pcbTool, {
+      projectPath: outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(pcb.passed).toBe(true)
+    expect(pcb.details.bytes).toBeGreaterThan(0)
+
+    const stepTool = tools.find((entry) => entry.name === 'thor_export_step')
+    const step = await execute(stepTool, {
+      projectPath: outputPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(step.passed).toBe(true)
+    expect(existsSync(step.details.resolvedOutputPath as string)).toBe(true)
   })
 
   it('reports the real toolchain without crashing', async () => {

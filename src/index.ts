@@ -21,6 +21,7 @@ import {
   createExportPcbTool,
   createExportSchematicTool,
   createExportStepTool,
+  createGenerateBoardTool,
   createGenerateSchematicTool,
   createLintBomTool,
   createRunDrcTool,
@@ -50,6 +51,7 @@ export type {
   ExportManufacturingRequest,
   ExportPcbRequest,
   ExportSchematicRequest,
+  GenerateBoardRequest,
   GenerateSchematicRequest,
   KicadCheckRequest,
 } from './service.js'
@@ -84,6 +86,7 @@ export {
   createExportPcbTool,
   createExportSchematicTool,
   createExportStepTool,
+  createGenerateBoardTool,
   createGenerateSchematicTool,
   createLintBomTool,
   createRunDrcTool,
@@ -124,12 +127,13 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(createExportPcbTool(deps))
   ctx.tools.register(createExportSchematicTool(deps))
   ctx.tools.register(createGenerateSchematicTool(deps))
+  ctx.tools.register(createGenerateBoardTool(deps))
   ctx.tools.register(createExportManufacturingTool(deps))
   ctx.tools.register(createCheckDfmTool(deps))
   ctx.tools.register(createDcAnalysisTool(deps))
 
   ctx.logger(name).info(
-    'registered 12 Thor tools (python=%s, scripts=%s)',
+    'registered 13 Thor tools (python=%s, scripts=%s)',
     config.pythonPath,
     config.scriptsDir,
   )

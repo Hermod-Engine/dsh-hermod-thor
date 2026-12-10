@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Generate a deterministic two-layer KiCad PCB from a design specification.
+
+The board uses the same circuit model as the schematic generator: power input,
+optional 3.3 V LDO, MCU, I2C devices, pull-ups and ground flag. Components are
+placed in one row; every pad is a through-hole pad with a short vertical F.Cu
+riser to a per-net B.Cu bus. This is deliberately a scaffold router, not a
+production layout: it guarantees connectivity and DRC-clean geometry for the
+beta vocabulary without pretending to optimize area, impedance or thermal
+behavior.
+
+The generated board is validated with `kicad-cli pcb drc --format json`.
+Error-level violations or unconnected items fail the result; warnings remain
+evidence. When KiCad is absent the script returns structured `KICAD_MISSING`.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from generate_schematic import build_circuit, esc, uid  # noqa: E402
+from toolchain import locate_kicad_cli  # noqa: E402
+
+SCHEMA_VERSION = "thor.evidence.v1"
+TOOL = "thor_generate_board"
+LIBRARY_VERSION = "hermod-thor-generate-board@0.1.0"
+MAX_BOARD_BYTES = 8 * 1024 * 1024
+PAD_PITCH = 2.54
+PAD_Y = 8.0
+COMPONENT_SPACING = 32.0
+FIRST_X = 30.0
+COMPONENT_Y = 50.0
+BUS_START_Y = 80.0
+TRACK_WIDTH = 0.25
+VIA_SIZE = 0.8
+VIA_DRILL = 0.4
+
+
+def emit(passed, evidence, errors, details):
+    print(
+        json.dumps(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "passed": passed,
+                "tool": TOOL,
+                "library_version": LIBRARY_VERSION,
+                "evidence": evidence,
+                "errors": errors,
+                "details": details,
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
+def is_object(value):
+    return isinstance(value, dict)
+
+
+def object_list(value):
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def text(value, default=""):
+    return value.strip() if isinstance(value, str) else default
+
+
+def board_rows(parts, connections):
+    """Return placed pads and the pin-to-net map.
+
+    Each row is (part, pin_number, pin_name, local_x, local_y, absolute_x,
+    absolute_y, net_name).
+    """
+    for index, part in enumerate(parts):
+        part.pcb_x = FIRST_X + index * COMPONENT_SPACING
+        part.pcb_y = COMPONENT_Y
+    pin_net = {}
+    for part, side, index, net in connections:
+        pins = part.left if side == "left" else part.right
+        pin_net[(part.reference, pins[index][0])] = net
+
+    rows = []
+    for part in parts:
+        pins = part.left + part.right
+        total = len(pins)
+        for index, (number, name, _type) in enumerate(pins):
+            local_x = (index - (total - 1) / 2) * PAD_PITCH
+            local_y = PAD_Y
+            rows.append(
+                (
+                    part,
+                    number,
+                    name,
+                    local_x,
+                    local_y,
+                    part.pcb_x + local_x,
+                    part.pcb_y + local_y,
+                    pin_net[(part.reference, number)],
+                )
+            )
+    return rows
+
+
+def render_board(parts, rows, nets, net_codes):
+    xs = [row[5] for row in rows]
+    lane_y = {name: BUS_START_Y + index * PAD_PITCH for index, name in enumerate(nets)}
+    xmin = min(xs) - 18.0
+    xmax = max(xs) + 18.0
+    ymin = 30.0
+    ymax = max(lane_y.values()) + 12.0
+
+    footprints = []
+    for part in parts:
+        pins = part.left + part.right
+        total = len(pins)
+        footprint_uuid = uid("pcb:footprint:" + part.reference)
+        lines = [
+            f'  (footprint "hermod:THT_{esc(part.reference)}" (layer "F.Cu") '
+            f"(at {part.pcb_x:.2f} {part.pcb_y:.2f}) (uuid \"{footprint_uuid}\")",
+            f'    (property "Reference" "{esc(part.reference)}" (at 0 -12 0) '
+            '(layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
+            f'    (property "Value" "{esc(part.value)}" (at 0 13 0) '
+            '(layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))',
+            '    (fp_rect (start -5 -5) (end 5 5) (stroke (width 0.1) (type default)) '
+            '(fill none) (layer "F.SilkS"))',
+        ]
+        for index, (number, _name, _type) in enumerate(pins):
+            local_x = (index - (total - 1) / 2) * PAD_PITCH
+            net = next(
+                row[7]
+                for row in rows
+                if row[0] is part and row[1] == number
+            )
+            lines.append(
+                f'    (pad "{esc(number)}" thru_hole circle (at {local_x:.2f} {PAD_Y:.2f}) '
+                f"(size 1.6 1.6) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") "
+                f'(net {net_codes[net]} "{esc(net)}") '
+                f'(uuid "{uid("pcb:pad:" + part.reference + ":" + number)}"))'
+            )
+        lines.append("  )")
+        footprints.append("\n".join(lines))
+
+    tracks = []
+    vias = []
+    for name in nets:
+        connected = [row for row in rows if row[7] == name]
+        if len(connected) < 2:
+            continue
+        lane = lane_y[name]
+        for _part, _number, _pin_name, _lx, _ly, ax, ay, _net in connected:
+            tracks.append(
+                f"  (segment (start {ax:.2f} {ay:.2f}) (end {ax:.2f} {lane:.2f}) "
+                f'(width {TRACK_WIDTH}) (layer "F.Cu") (net {net_codes[name]}) '
+                f'(uuid "{uid(f"pcb:riser:{name}:{ax}:{ay}")}"))'
+            )
+            vias.append(
+                f"  (via (at {ax:.2f} {lane:.2f}) (size {VIA_SIZE}) (drill {VIA_DRILL}) "
+                f'(layers "F.Cu" "B.Cu") (net {net_codes[name]}) '
+                f'(uuid "{uid(f"pcb:via:{name}:{ax}:{lane}")}"))'
+            )
+        bus_xs = [row[5] for row in connected]
+        tracks.append(
+            f"  (segment (start {min(bus_xs):.2f} {lane:.2f}) (end {max(bus_xs):.2f} {lane:.2f}) "
+            f'(width {TRACK_WIDTH}) (layer "B.Cu") (net {net_codes[name]}) '
+            f'(uuid "{uid(f"pcb:bus:{name}:{lane}")}"))'
+        )
+
+    lines = [
+        "(kicad_pcb",
+        "  (version 20240108)",
+        '  (generator "hermod-pcb-synth")',
+        '  (generator_version "0.1.0")',
+        "  (general (thickness 1.6))",
+        '  (paper "A4")',
+        "  (layers",
+        '    (0 "F.Cu" signal)',
+        '    (31 "B.Cu" signal)',
+        '    (37 "F.SilkS" user "F.Silkscreen")',
+        '    (39 "F.Mask" user)',
+        '    (44 "Edge.Cuts" user)',
+        "  )",
+        "  (setup (pad_to_mask_clearance 0))",
+        '  (net 0 "")',
+    ]
+    for name in nets:
+        lines.append(f'  (net {net_codes[name]} "{esc(name)}")')
+    lines.extend(footprints)
+    lines.extend(tracks)
+    lines.extend(vias)
+    lines.append(
+        f"  (gr_rect (start {xmin:.2f} {ymin:.2f}) (end {xmax:.2f} {ymax:.2f}) "
+        '(stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") '
+        f'(uuid "{uid("pcb:outline")}"))'
+    )
+    lines.append(")")
+    return "\n".join(lines) + "\n", {
+        "widthMm": round(xmax - xmin, 2),
+        "heightMm": round(ymax - ymin, 2),
+        "trackCount": len(tracks),
+        "viaCount": len(vias),
+        "componentCount": len(parts),
+        "netCount": len(nets),
+    }
+
+
+def validate_with_kicad(path, kicad_cli, output_dir):
+    report_path = os.path.join(output_dir, "board-drc.json")
+    command = [
+        kicad_cli,
+        "pcb",
+        "drc",
+        "--format",
+        "json",
+        "--severity-all",
+        "--output",
+        report_path,
+        path,
+    ]
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=180, check=False)
+    except Exception as exc:  # noqa: BLE001 - return structured evidence
+        return {
+            "passed": False,
+            "errors": [{"code": "DRC_FAILED", "message": str(exc)}],
+            "warnings": [],
+            "unconnected": [],
+            "reportPath": report_path,
+            "command": " ".join(command),
+        }
+
+    if not os.path.isfile(report_path):
+        return {
+            "passed": False,
+            "errors": [
+                {
+                    "code": "DRC_FAILED",
+                    "message": (proc.stderr or proc.stdout or "kicad-cli produced no DRC report.").strip(),
+                }
+            ],
+            "warnings": [],
+            "unconnected": [],
+            "reportPath": report_path,
+            "command": " ".join(command),
+        }
+
+    try:
+        with open(report_path, "r", encoding="utf-8") as handle:
+            report = json.load(handle)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "passed": False,
+            "errors": [{"code": "DRC_FAILED", "message": f"DRC report is not JSON: {exc}"}],
+            "warnings": [],
+            "unconnected": [],
+            "reportPath": report_path,
+            "command": " ".join(command),
+        }
+
+    errors = []
+    warnings = []
+    for violation in object_list(report.get("violations")):
+        severity = text(violation.get("severity"), "unknown")
+        entry = {
+            "type": text(violation.get("type"), "unknown"),
+            "severity": severity,
+            "description": text(violation.get("description")),
+        }
+        if severity == "error":
+            errors.append(entry)
+        else:
+            warnings.append(entry)
+
+    unconnected = []
+    for item in object_list(report.get("unconnected_items")):
+        unconnected.append(text(item.get("description"), "unconnected item"))
+    for entry in unconnected:
+        errors.append({"type": "unconnected_items", "severity": "error", "description": entry})
+
+    return {
+        "passed": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "unconnected": unconnected,
+        "reportPath": report_path,
+        "command": " ".join(command),
+        "kicadVersion": text(report.get("kicad_version")),
+    }
+
+
+def main():
+    raw = sys.stdin.read().strip() or "{}"
+    try:
+        request = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        emit(
+            False,
+            [{"kind": "input", "detail": "stdin was not valid JSON."}],
+            [{"code": "INVALID_INPUT", "message": str(exc)}],
+            {},
+        )
+        return 2
+
+    if not is_object(request):
+        emit(
+            False,
+            [{"kind": "input", "detail": "request must be a JSON object."}],
+            [{"code": "INVALID_INPUT", "message": "request must be a JSON object."}],
+            {},
+        )
+        return 2
+
+    spec = request.get("spec")
+    if not is_object(spec):
+        emit(
+            False,
+            [{"kind": "input", "detail": "spec must be the design specification object."}],
+            [{"code": "INVALID_DESIGN_SPEC", "message": "spec is required."}],
+            {},
+        )
+        return 2
+
+    output_path = request.get("outputPath")
+    output_dir = request.get("outputDir")
+    if not isinstance(output_path, str) or not output_path.strip():
+        if isinstance(output_dir, str) and output_dir.strip():
+            output_path = os.path.join(output_dir, "board.kicad_pcb")
+        else:
+            output_path = os.path.join(tempfile.gettempdir(), "hermod-design", "board.kicad_pcb")
+    output_path = os.path.abspath(output_path)
+    if not output_path.lower().endswith(".kicad_pcb"):
+        emit(
+            False,
+            [{"kind": "input", "detail": "outputPath must end with .kicad_pcb."}],
+            [{"code": "INVALID_INPUT", "message": "outputPath must end with .kicad_pcb."}],
+            {"outputPath": output_path},
+        )
+        return 2
+
+    try:
+        parts, connections, notes, _input_net, _regulated_net, _sensor_net = build_circuit(spec)
+        # Power flags are schematic-only; they have no physical footprint.
+        parts = [part for part in parts if not part.reference.startswith("#")]
+        rows = board_rows(parts, connections)
+        nets = sorted({row[7] for row in rows})
+        net_codes = {name: index + 1 for index, name in enumerate(nets)}
+        document, facts = render_board(parts, rows, nets, net_codes)
+    except Exception as exc:  # noqa: BLE001 - report specification errors
+        emit(
+            False,
+            [{"kind": "input", "detail": "design spec could not be mapped to a board."}],
+            [{"code": "INVALID_DESIGN_SPEC", "message": str(exc)}],
+            {"outputPath": output_path},
+        )
+        return 2
+
+    encoded = document.encode("utf-8")
+    if len(encoded) > MAX_BOARD_BYTES:
+        emit(
+            False,
+            [{"kind": "board", "detail": f"generated board exceeds {MAX_BOARD_BYTES} bytes"}],
+            [{"code": "BOARD_TOO_LARGE", "message": "generated board is too large."}],
+            {"outputPath": output_path, "bytes": len(encoded)},
+        )
+        return 0
+
+    directory = os.path.dirname(output_path)
+    try:
+        os.makedirs(directory, exist_ok=True)
+        fd, temp_path = tempfile.mkstemp(prefix=".hermod-pcb-", suffix=".kicad_pcb", dir=directory)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(document)
+        os.replace(temp_path, output_path)
+    except Exception as exc:  # noqa: BLE001
+        emit(
+            False,
+            [{"kind": "board", "detail": "board could not be written."}],
+            [{"code": "BOARD_WRITE_FAILED", "message": str(exc)}],
+            {"outputPath": output_path},
+        )
+        return 0
+
+    details = {
+        "boardPath": output_path,
+        "bytes": os.path.getsize(output_path),
+        **facts,
+        "layers": ["F.Cu", "B.Cu"],
+        "components": [part.reference for part in parts],
+        "nets": nets,
+        "notes": notes,
+    }
+    evidence = [
+        {"kind": "board", "detail": f"{output_path} ({details['bytes']} bytes)"},
+        {"kind": "routing", "detail": f"{facts['trackCount']} tracks, {facts['viaCount']} vias"},
+        {"kind": "generator", "detail": "deterministic two-layer scaffold layout"},
+    ]
+
+    if request.get("validate", True) is not False:
+        kicad_cli = locate_kicad_cli(request.get("kicadCliPath"))
+        if not kicad_cli:
+            details["drc"] = {"passed": False, "skipped": "KICAD_MISSING"}
+            emit(
+                False,
+                evidence + [{"kind": "kicad_cli", "detail": "kicad-cli not found on PATH."}],
+                [
+                    {
+                        "code": "KICAD_MISSING",
+                        "message": "kicad-cli is required to validate the generated board; install KiCad and retry.",
+                    }
+                ],
+                details,
+            )
+            return 0
+        drc = validate_with_kicad(output_path, kicad_cli, directory)
+        details["drc"] = drc
+        evidence.append(
+            {
+                "kind": "drc",
+                "detail": f"{len(drc['errors'])} error(s), {len(drc['warnings'])} warning(s), {len(drc['unconnected'])} unconnected",
+            }
+        )
+        if not drc["passed"]:
+            errors = [
+                {"code": "DRC_ERROR", "message": f"{entry['type']}: {entry['description']}"}
+                for entry in drc["errors"]
+                if entry["type"] != "unconnected_items"
+            ]
+            errors.extend(
+                {"code": "DRC_UNCONNECTED", "message": entry}
+                for entry in drc["unconnected"]
+            )
+            emit(False, evidence, errors, details)
+            return 0
+
+    emit(True, evidence, [], details)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

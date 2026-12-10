@@ -57,6 +57,16 @@ export interface GenerateSchematicRequest {
   kicadCliPath?: string
 }
 
+export interface GenerateBoardRequest {
+  /** Heimdall's design specification (`buildDesignSpec` output). */
+  spec: Record<string, unknown>
+  outputPath?: string
+  outputDir?: string
+  /** Run KiCad DRC immediately after writing; defaults to true. */
+  validate?: boolean
+  kicadCliPath?: string
+}
+
 export interface ExportPcbRequest {
   projectPath: string
   outputPath?: string
@@ -247,6 +257,19 @@ export class ThorService {
     return await this.#run(
       'thor_generate_schematic',
       'generate_schematic.py',
+      request,
+      signal,
+    )
+  }
+
+  /** Materialize the design spec as a deterministic two-layer PCB and run DRC. */
+  async generateBoard(
+    request: GenerateBoardRequest,
+    signal: AbortSignal,
+  ): Promise<ThorResult> {
+    return await this.#run(
+      'thor_generate_board',
+      'generate_board.py',
       request,
       signal,
     )

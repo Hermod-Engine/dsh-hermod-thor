@@ -315,6 +315,56 @@ export function createGenerateSchematicTool(deps: ThorToolDeps): ToolDefinition 
   })
 }
 
+export function createGenerateBoardTool(deps: ThorToolDeps): ToolDefinition {
+  return defineTool({
+    name: 'thor_generate_board',
+    description:
+      'Generate a deterministic two-layer KiCad PCB from a Hermod design specification with a scaffold placement and simplified routing, then validate it with real kicad-cli DRC. The board is electrically connected but not a production layout; error-level DRC violations or unconnected items fail the result, warnings remain evidence, and missing KiCad returns KICAD_MISSING.',
+    parameters: {
+      spec: {
+        type: 'object',
+        required: true,
+        additionalProperties: true,
+        description:
+          'Design specification from Heimdall buildDesignSpec: requirement, blocks, power.rails, interfaces, firmware, artifacts and gaps.',
+      },
+      outputPath: {
+        type: 'string',
+        description:
+          'Optional .kicad_pcb output path; defaults to <outputDir>/board.kicad_pcb or a temp directory.',
+      },
+      outputDir: {
+        type: 'string',
+        description: 'Optional output directory when outputPath is omitted.',
+      },
+      validate: {
+        type: 'boolean',
+        description: 'Run kicad-cli DRC after writing; defaults to true.',
+      },
+      kicadCliPath: {
+        type: 'string',
+        description: 'Optional explicit kicad-cli path.',
+      },
+    },
+    output: {
+      schema: THOR_RESULT_SCHEMA,
+      render: renderThorResult,
+    },
+    async execute(args, exec) {
+      return await deps.service.generateBoard(
+        {
+          spec: args.spec as Record<string, unknown>,
+          ...(args.outputPath === undefined ? {} : { outputPath: args.outputPath }),
+          ...(args.outputDir === undefined ? {} : { outputDir: args.outputDir }),
+          ...(args.validate === undefined ? {} : { validate: args.validate }),
+          ...(args.kicadCliPath === undefined ? {} : { kicadCliPath: args.kicadCliPath }),
+        },
+        exec.signal,
+      )
+    },
+  })
+}
+
 export function createExportSchematicTool(deps: ThorToolDeps): ToolDefinition {
   return defineTool({
     name: 'thor_export_schematic',
