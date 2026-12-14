@@ -4,7 +4,7 @@
 
 [English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Docs portal](https://hermod-engine.github.io/.github/)
 
-> Pre-release: Hermod 0.1.0 is not yet published to npm; the beta installs from local tarballs.
+> Pre-release: Hermod 0.1.0 is published on npm (`dsh-hermod@0.1.0` plus seven plugin packages); the beta can still install from local tarballs.
 
 Hermod electrical executor. Node.js is only responsible for the DSH plugin lifecycle, parameter validation and child process I/O; all electrical computation is performed in `scripts/*.py`, receiving JSON via stdin and returning a single JSON evidence object via stdout.
 
