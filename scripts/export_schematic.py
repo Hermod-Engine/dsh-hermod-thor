@@ -152,10 +152,15 @@ def parse_netlist(document):
                     "pintype": scalar(child(node, "pintype")),
                 }
             )
+        name = scalar(child(net, "name"))
+        # KiCad prefixes local labels on the root sheet with "/" in netlist
+        # exports; the schematic and firmware pin contracts use the label text.
+        if isinstance(name, str) and len(name) > 1 and name.startswith("/"):
+            name = name[1:]
         nets.append(
             {
                 "code": scalar(child(net, "code")),
-                "name": scalar(child(net, "name")),
+                "name": name,
                 "class": scalar(child(net, "class")),
                 "nodes": nodes,
             }

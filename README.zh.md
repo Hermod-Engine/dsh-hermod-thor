@@ -84,7 +84,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 `thor_export_schematic` 先调用 `kicad-cli sch export svg --exclude-drawing-sheet --no-background-color`（输出为目录，文件名为 `<stem>.svg`），再用 `kicad-cli sch export netlist --format kicadsexpr` 导出并解析网表，返回 `svgPath` / `svgBytes` / `pages`、`components`、`nets`（`code` / `name` / `class` / `nodes[{ref,pin,pintype}]`）以及 `componentCount` / `netCount` / `truncated`。默认输出到确定性的临时目录 `<tmp>/hermod-schematic/<stem>-<pathHash>`。
 
-同时解析源 `.kicad_sch` 的几何连通性：读取 `lib_symbols` 引脚偏移、符号实例的 `at`/`mirror`、导线、结点与标签，按坐标连通性把线段/引脚/标签并查集分组，再与网表节点集合匹配，返回 `wires[{code,name,x1,y1,x2,y2}]`、`pins[{ref,pin,x,y,netCode,netName}]`、`wireCount` 与 `geometryTruncated`（导线/引脚各截断 2000 条）。坐标与 KiCad SVG 的导线路径一致（mm），画布据此把网络高亮扩展到导线；KiCad SVG 本身仍不携带网络 id，`<desc>` 参考位号匹配保留为元件级高亮。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`、`SCHEMATIC_PARSE_FAILED`。
+同时解析源 `.kicad_sch` 的几何连通性：读取 `lib_symbols` 引脚偏移、符号实例的 `at`/`mirror`、导线、结点与标签，按坐标连通性把线段/引脚/标签并查集分组，再与网表节点集合匹配，返回 `wires[{code,name,x1,y1,x2,y2}]`、`pins[{ref,pin,x,y,netCode,netName}]`、`wireCount` 与 `geometryTruncated`（导线/引脚各截断 2000 条）。坐标与 KiCad SVG 的导线路径一致（mm），画布据此把网络高亮扩展到导线；KiCad SVG 本身仍不携带网络 id，`<desc>` 参考位号匹配保留为元件级高亮。报告的网络名与引脚网络名会归一化根页本地标签前缀（`/GND` → `GND`），使原理图网络与标签、固件引脚契约一致。错误码：`KICAD_MISSING`、`INPUT_NOT_FOUND`、`INVALID_INPUT`、`SCHEMATIC_EXPORT_FAILED`、`NETLIST_EXPORT_FAILED`、`NETLIST_PARSE_FAILED`、`SCHEMATIC_PARSE_FAILED`。
 
 ## 原理图合成（M25-B）
 

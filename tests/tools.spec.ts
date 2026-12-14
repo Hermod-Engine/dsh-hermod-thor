@@ -291,6 +291,20 @@ describe('thor tools', () => {
         expect.objectContaining({ ref: 'R1' }),
       ]),
     )
+    const exportedDetails = exported.details as {
+      nets: { name: string }[]
+      pins: { ref: string; pin: string; netName: string }[]
+    }
+    expect(exportedDetails.nets.map((net) => net.name).sort()).toEqual([
+      '+3V3',
+      'GND',
+      'SCL',
+      'SDA',
+      'VIN',
+    ])
+    expect(
+      exportedDetails.pins.find((pin) => pin.ref === 'U2' && pin.pin === '3')?.netName,
+    ).toBe('SDA')
   })
 
   it('generates a deterministic connected board without requiring KiCad', async () => {
