@@ -98,7 +98,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 ## 包络感知布局（M25-E）
 
-`thor_generate_board` 现在读取 `spec.mechanical.envelope`。无包络时保持原单行布局并逐字节不变；有包络时按确定性网格放置元件，选择能容纳且面积最小的列数，保留 4 mm 外壳间隙与 8 mm 板边距，把成品板居中到原点，并为每个网络分配独立 B.Cu 总线。`details` 新增 `placement`（`row` / `grid`）、`columns`、`rows`、`fitsEnvelope` 与解析后的 `envelope`；无任何网格可容纳时返回 `BOARD_ENVELOPE_TOO_SMALL` 及 `requiredWidthMm` / `requiredDepthMm`，且不写板文件。安装态验证：120 × 80 × 30 mm 包络生成 4 × 2 网格、板框 70.32 × 58.16 mm，真实 DRC 0 error / 0 未连接，STEP 包围盒 70.32 × 58.16 × 1.52 mm，Magni 按需求包络容纳检查通过。
+`thor_generate_board` 现在读取 `spec.mechanical.envelope`。无包络时保持原单行布局并逐字节不变；有包络时按确定性网格放置元件，选择能容纳且面积最小的列数，保留 4 mm 外壳间隙与 8 mm 板边距，把成品板居中到原点，并为每个网络分配独立 B.Cu 总线。`details` 新增 `placement`（`row` / `grid`）、`columns`、`rows`、`fitsEnvelope` 与解析后的 `envelope`；无任何网格可容纳时返回 `BOARD_ENVELOPE_TOO_SMALL` 及 `requiredWidthMm` / `requiredDepthMm`，且不写板文件。安装态验证：120 × 80 × 30 mm 包络生成 4 × 2 网格、板框 70.32 × 58.16 mm，真实 DRC 0 error / 0 未连接，STEP 包围盒 70.32 × 58.16 × 1.52 mm，Magni 按需求包络容纳检查通过。板元数据同时报告连接器位置：`details.connectors` 列出每个脚手架连接器（`id`、`reference`、`kind`、`edge`、`positionMm`、`widthMm`、`depthMm`、`heightMm`、`centerMm`），`details.bounds` 给出板/STEP 坐标下的最终板框，`connectors` 证据行标明所在板边；Magni 外壳生成使用这些描述符切出侧壁开孔。
 
 ## PCB 图层图纸
 

@@ -44,6 +44,20 @@ TRACK_WIDTH = 0.25
 VIA_SIZE = 0.8
 VIA_DRILL = 0.4
 
+# Nominal connector envelopes for scaffold parts. These are deterministic
+# placement footprints (not datasheet dimensions): width/depth follow the
+# 10 x 10 mm footprint outline, height is the space above the board top that
+# enclosure openings must leave free.
+CONNECTOR_PROFILES = {
+    "hermod:PowerInput": {
+        "kind": "power-input",
+        "widthMm": 10.0,
+        "depthMm": 10.0,
+        "heightMm": 6.0,
+    },
+}
+EDGE_ORDER = ("left", "right", "front", "back")
+
 
 def emit(passed, evidence, errors, details):
     print(
@@ -229,6 +243,44 @@ def board_rows(parts, connections):
     return rows
 
 
+def connector_descriptors(parts, xmin, xmax, ymin, ymax):
+    """Describe connector parts in final board coordinates.
+
+    Each connector reports which board edge it sits nearest to, the coordinate
+    along that edge and a nominal body envelope. Enclosure generation uses the
+    same board/STEP coordinate frame, so openings can be placed directly.
+    """
+    connectors = []
+    for part in parts:
+        profile = CONNECTOR_PROFILES.get(part.lib_id)
+        if profile is None:
+            continue
+        cx = part.pcb_x
+        cy = part.pcb_y
+        distances = {
+            "left": cx - xmin,
+            "right": xmax - cx,
+            "front": cy - ymin,
+            "back": ymax - cy,
+        }
+        edge = min(EDGE_ORDER, key=lambda name: (round(distances[name], 6), EDGE_ORDER.index(name)))
+        position = cy if edge in ("left", "right") else cx
+        connectors.append(
+            {
+                "id": part.reference,
+                "reference": part.reference,
+                "kind": profile["kind"],
+                "edge": edge,
+                "positionMm": round(position, 2),
+                "widthMm": profile["widthMm"],
+                "depthMm": profile["depthMm"],
+                "heightMm": profile["heightMm"],
+                "centerMm": [round(cx, 2), round(cy, 2)],
+            }
+        )
+    return connectors
+
+
 def render_board(parts, rows, nets, net_codes, layout):
     xs = [row[5] for row in rows]
     if layout["placement"] == "grid":
@@ -349,13 +401,20 @@ def render_board(parts, rows, nets, net_codes, layout):
         f'(uuid "{uid("pcb:outline")}"))'
     )
     lines.append(")")
+    connectors = connector_descriptors(parts, xmin, xmax, ymin, ymax)
     return "\n".join(lines) + "\n", {
         "widthMm": round(xmax - xmin, 2),
         "heightMm": round(ymax - ymin, 2),
+        "bounds": {
+            "min": [round(xmin, 2), round(ymin, 2)],
+            "max": [round(xmax, 2), round(ymax, 2)],
+        },
         "trackCount": len(tracks),
         "viaCount": len(vias),
         "componentCount": len(parts),
         "netCount": len(nets),
+        "connectorCount": len(connectors),
+        "connectors": connectors,
         "placement": layout["placement"],
         "columns": layout["columns"],
         "rows": layout["rows"],
@@ -584,6 +643,16 @@ def main():
         {"kind": "routing", "detail": f"{facts['trackCount']} tracks, {facts['viaCount']} vias"},
         {"kind": "generator", "detail": "deterministic two-layer scaffold layout"},
     ]
+    if facts["connectors"]:
+        evidence.append(
+            {
+                "kind": "connectors",
+                "detail": ", ".join(
+                    f"{entry['id']} ({entry['kind']}, {entry['edge']})"
+                    for entry in facts["connectors"]
+                ),
+            }
+        )
 
     if request.get("validate", True) is not False:
         kicad_cli = locate_kicad_cli(request.get("kicadCliPath"))

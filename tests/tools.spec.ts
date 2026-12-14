@@ -305,6 +305,20 @@ describe('thor tools', () => {
     expect(result.details.trackCount).toBe(23)
     expect(result.details.viaCount).toBe(18)
     expect(result.details.layers).toEqual(['F.Cu', 'B.Cu'])
+    expect(result.details.connectorCount).toBe(1)
+    expect(result.details.connectors).toEqual([
+      {
+        id: 'J1',
+        reference: 'J1',
+        kind: 'power-input',
+        edge: expect.stringMatching(/^(left|right|front|back)$/),
+        positionMm: expect.any(Number),
+        widthMm: 10,
+        depthMm: 10,
+        heightMm: 6,
+        centerMm: [expect.any(Number), expect.any(Number)],
+      },
+    ])
     const text = readFileSync(first, 'utf8')
     expect(text).toContain('(kicad_pcb')
     expect(text).toContain('hermod:THT_U2')
@@ -344,6 +358,29 @@ describe('thor tools', () => {
     })
     expect(result.details.widthMm as number).toBeLessThanOrEqual(120 - 8)
     expect(result.details.heightMm as number).toBeLessThanOrEqual(80 - 8)
+    expect(result.details.bounds).toEqual({
+      min: [-27.16, -29.08],
+      max: [27.16, 29.08],
+    })
+    expect(result.details.connectorCount).toBe(1)
+    expect(result.details.connectors).toEqual([
+      {
+        id: 'J1',
+        reference: 'J1',
+        kind: 'power-input',
+        edge: 'front',
+        positionMm: -16.65,
+        widthMm: 10,
+        depthMm: 10,
+        heightMm: 6,
+        centerMm: [-16.65, -21.08],
+      },
+    ])
+    expect(result.evidence).toEqual(
+      expect.arrayContaining([
+        { kind: 'connectors', detail: 'J1 (power-input, front)' },
+      ]),
+    )
     const text = readFileSync(first, 'utf8')
     expect(text).toContain('(kicad_pcb')
 
