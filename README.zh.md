@@ -27,7 +27,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 | `thor_export_netlist` | 调用 `kicad-cli sch export netlist` 导出网表（sexpr/xml/spice 等 8 种格式） | KiCad（可选） |
 | `thor_export_schematic` | 调用 `kicad-cli sch export svg` 导出原理图，并解析 kicadsexpr 网表为元件/网络数据 | KiCad（可选） |
 | `thor_generate_schematic` | 把 Heimdall 设计规格编译为确定性的内嵌符号 KiCad 原理图，并用真实 ERC 校验 | KiCad（校验时需要） |
-| `thor_generate_board` | 把同一规格编译为确定性的双层 KiCad PCB（脚手架布局与简化布线），并用真实 DRC 校验 | KiCad（校验时需要） |
+| `thor_generate_board` | 把同一规格编译为确定性的双层 KiCad PCB（按连接关系的布局、去耦就近与按长度排序的总线通道），并用真实 DRC 校验 | KiCad（校验时需要） |
 | `thor_export_pcb` | 调用 `kicad-cli pcb export svg --mode-single` 导出 PCB 图层图纸；默认 `F.Cu,B.Cu,F.Silkscreen,Edge.Cuts` | KiCad（可选） |
 | `thor_export_manufacturing` | 调用 `kicad-cli pcb export gerbers/drill/pos` 导出 Gerber、Excellon 钻孔与 CSV 贴片坐标，返回文件清单与尺寸 | KiCad（可选） |
 | `thor_dc_analysis` | 电源轨集总直流分析：串阻压降、负载电压窗口与电流预算 | 仅 Python 标准库 |
@@ -88,7 +88,7 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 ## 原理图合成（M25-B）
 
-`thor_generate_schematic` 接收 Heimdall 的设计规格，不依赖外部模板直接写出完整 `.kicad_sch`。它把测试版支持的电路词汇——电源输入、可选 3.3 V LDO、一个 MCU、I2C 传感器/显示、两个上拉电阻与地电源标志——映射为内嵌符号、导线与命名网络标签。UUID 由固定命名空间与需求名称派生，同一规格生成逐字节相同的文件。
+`thor_generate_schematic` 接收 Heimdall 的设计规格，不依赖外部模板直接写出完整 `.kicad_sch`。它把测试版支持的电路词汇——电源输入、可选 3.3 V LDO、一个 MCU、I2C 传感器/显示、两个上拉电阻、去耦电容与地电源标志——映射为内嵌符号、导线与命名网络标签。UUID 由固定命名空间与需求名称派生，同一规格生成逐字节相同的文件。
 
 生成文件内嵌符号，无需项目符号库即可打开。默认 `validate:true` 时，Thor 立即运行 `kicad-cli sch erc --format json --severity-all`；任何 error 级违规返回 `passed:false` 与 `ERC_ERROR`，warning 仅作为证据。要求校验但缺少 KiCad 时返回 `KICAD_MISSING`。`details` 包含 `schematicPath`、`bytes`、`components`、`connections`、`erc{passed,errors,warnings,reportPath}` 与 `notes`。这是确定性脚手架，不是数据手册级电路：具体 MPN、引脚映射与 PCB 布局仍来自选型和后续产物。安装态验证：DSH profile 为环境监测需求生成 20,490 B 原理图；真实 `kicad-cli sch erc` 返回 0 error / 8 library warning，`kicad-cli sch export netlist` 与 `canvas.schematic` 暴露 7 元件 / 5 网络 / 23 条导线。
 
@@ -98,7 +98,11 @@ Hermod 电子执行器。Node.js 只负责 DSH 插件生命周期、参数校验
 
 ## 包络感知布局（M25-E）
 
-`thor_generate_board` 现在读取 `spec.mechanical.envelope`。无包络时保持原单行布局并逐字节不变；有包络时按确定性网格放置元件，选择能容纳且面积最小的列数，保留 4 mm 外壳间隙与 8 mm 板边距，把成品板居中到原点，并为每个网络分配独立 B.Cu 总线。`details` 新增 `placement`（`row` / `grid`）、`columns`、`rows`、`fitsEnvelope` 与解析后的 `envelope`；无任何网格可容纳时返回 `BOARD_ENVELOPE_TOO_SMALL` 及 `requiredWidthMm` / `requiredDepthMm`，且不写板文件。安装态验证：120 × 80 × 30 mm 包络生成 4 × 2 网格、板框 70.32 × 58.16 mm，真实 DRC 0 error / 0 未连接，STEP 包围盒 70.32 × 58.16 × 1.52 mm，Magni 按需求包络容纳检查通过。板元数据同时报告连接器位置：`details.connectors` 列出每个脚手架连接器（`id`、`reference`、`kind`、`edge`、`positionMm`、`widthMm`、`depthMm`、`heightMm`、`centerMm`），`details.bounds` 给出板/STEP 坐标下的最终板框，`connectors` 证据行标明所在板边；Magni 外壳生成使用这些描述符切出侧壁开孔。
+`thor_generate_board` 现在读取 `spec.mechanical.envelope`。无包络时保持原单行布局；有包络时按确定性网格放置元件，选择能容纳且面积最小的列数，保留 4 mm 外壳间隙与 8 mm 板边距，把成品板居中到原点，并为每个网络分配独立 B.Cu 总线。`details` 新增 `placement`（`row` / `grid`）、`columns`、`rows`、`fitsEnvelope` 与解析后的 `envelope`；无任何网格可容纳时返回 `BOARD_ENVELOPE_TOO_SMALL` 及 `requiredWidthMm` / `requiredDepthMm`，且不写板文件。安装态验证：120 × 80 × 30 mm 包络生成 4 × 2 网格、板框 70.32 × 58.16 mm，真实 DRC 0 error / 0 未连接，STEP 包围盒 70.32 × 58.16 × 1.52 mm，Magni 按需求包络容纳检查通过。板元数据同时报告连接器位置：`details.connectors` 列出每个脚手架连接器（`id`、`reference`、`kind`、`edge`、`positionMm`、`widthMm`、`depthMm`、`heightMm`、`centerMm`），`details.bounds` 给出板/STEP 坐标下的最终板框，`connectors` 证据行标明所在板边；Magni 外壳生成使用这些描述符切出侧壁开孔。
+
+## 连接感知布局与布线（M32）
+
+电路模型新增去耦电容：`C1`（100 nF，接逻辑电源轨）以及在存在稳压器时的 `C2`（1 uF，接输入电源轨），均使用内嵌 `hermod:C` 符号并接地。有包络时的网格布局不再按索引顺序：`place_parts` 依据网表计算器件对之间的连接权重并对高扇出网络降权（`1 / (fanout - 1)`），把连接器锚定在首格，再贪心地把下一个器件放入加权曼哈顿距离最小的空格；`C1` 固定紧邻 MCU，`C2` 紧邻稳压器/输入。B.Cu 总线通道按焊盘数量降序排列（数量相同保持网表顺序），让高扇出网络获得更短的 F.Cu 竖直走线。`details` 新增 `partPlacements`、`laneOrder` 以及 `routingMetrics{hpwlMm,riserLengthMm,busLengthMm,totalTrackLengthMm}`，并增加 `layout` 证据行。安装态验证：120 × 80 × 30 mm 需求生成 4 × 2 网格、板框 67.84 × 58.16 mm，8 元件 / 5 网络 / 27 条走线 / 22 个过孔，`J1` 位于前边 -24.65，`C1` 紧邻 `U2`、`C2` 紧邻 `U1`，HPWL 220.16 mm、总走线长度 597.06 mm（单行布局为 1333.28 mm）；真实 DRC 0 error / 0 未连接 / 8 条封装库 warning；STEP（42,367 B）、带 J1 开孔的 60,755 B 外壳与机械门禁（`Proposed`、revision 8）继续通过。
 
 ## PCB 图层图纸
 

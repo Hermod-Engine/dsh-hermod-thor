@@ -215,7 +215,7 @@ describe('thor tools', () => {
 
     expect(result.passed).toBe(true)
     expect(result.details.schematicPath).toBe(first)
-    expect(result.details.componentCount).toBe(7)
+    expect(result.details.componentCount).toBe(9)
     expect(result.details.components).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ ref: 'J1' }),
@@ -224,11 +224,20 @@ describe('thor tools', () => {
         expect.objectContaining({ ref: 'U3' }),
         expect.objectContaining({ ref: 'R1' }),
         expect.objectContaining({ ref: 'R2' }),
+        expect.objectContaining({ ref: 'C1', value: '100nF', libId: 'hermod:C' }),
+        expect.objectContaining({ ref: 'C2', value: '1uF', libId: 'hermod:C' }),
+      ]),
+    )
+    expect(result.details.notes).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('Decoupling capacitor C1'),
+        expect.stringContaining('Decoupling capacitor C2'),
       ]),
     )
     const text = readFileSync(first, 'utf8')
     expect(text).toContain('(kicad_sch')
     expect(text).toContain('hermod:MCU')
+    expect(text).toContain('hermod:C')
     expect(text).toContain('"SDA"')
 
     const again = await execute(tool, {
@@ -298,13 +307,34 @@ describe('thor tools', () => {
 
     expect(result.passed).toBe(true)
     expect(result.details.boardPath).toBe(first)
-    expect(result.details.componentCount).toBe(6)
+    expect(result.details.componentCount).toBe(8)
     expect(result.details.netCount).toBe(5)
-    expect(result.details.components).toEqual(['J1', 'U1', 'U2', 'U3', 'R1', 'R2'])
+    expect(result.details.components).toEqual([
+      'J1',
+      'U1',
+      'U2',
+      'U3',
+      'R1',
+      'R2',
+      'C1',
+      'C2',
+    ])
     expect(result.details.nets).toEqual(['+3V3', 'GND', 'SCL', 'SDA', 'VIN'])
-    expect(result.details.trackCount).toBe(23)
-    expect(result.details.viaCount).toBe(18)
+    expect(result.details.trackCount).toBe(27)
+    expect(result.details.viaCount).toBe(22)
     expect(result.details.layers).toEqual(['F.Cu', 'B.Cu'])
+    expect(result.details).toMatchObject({
+      placement: 'row',
+      columns: 8,
+      rows: 1,
+      laneOrder: ['+3V3', 'GND', 'VIN', 'SCL', 'SDA'],
+      routingMetrics: {
+        hpwlMm: 760.38,
+        riserLengthMm: 572.9,
+        busLengthMm: 760.38,
+        totalTrackLengthMm: 1333.28,
+      },
+    })
     expect(result.details.connectorCount).toBe(1)
     expect(result.details.connectors).toEqual([
       {
@@ -349,18 +379,27 @@ describe('thor tools', () => {
     expect(result.passed).toBe(true)
     expect(result.details).toMatchObject({
       placement: 'grid',
-      columns: 3,
+      columns: 4,
       rows: 2,
       fitsEnvelope: true,
       envelope: { widthMm: 120, depthMm: 80, heightMm: 30 },
-      componentCount: 6,
+      componentCount: 8,
       netCount: 5,
+      widthMm: 67.84,
+      heightMm: 58.16,
+      laneOrder: ['+3V3', 'GND', 'VIN', 'SCL', 'SDA'],
+      routingMetrics: {
+        hpwlMm: 220.16,
+        riserLengthMm: 424.9,
+        busLengthMm: 172.16,
+        totalTrackLengthMm: 597.06,
+      },
     })
     expect(result.details.widthMm as number).toBeLessThanOrEqual(120 - 8)
     expect(result.details.heightMm as number).toBeLessThanOrEqual(80 - 8)
     expect(result.details.bounds).toEqual({
-      min: [-27.16, -29.08],
-      max: [27.16, 29.08],
+      min: [-33.92, -29.08],
+      max: [33.92, 29.08],
     })
     expect(result.details.connectorCount).toBe(1)
     expect(result.details.connectors).toEqual([
@@ -369,13 +408,39 @@ describe('thor tools', () => {
         reference: 'J1',
         kind: 'power-input',
         edge: 'front',
-        positionMm: -16.65,
+        positionMm: -24.65,
         widthMm: 10,
         depthMm: 10,
         heightMm: 6,
-        centerMm: [-16.65, -21.08],
+        centerMm: [-24.65, -21.08],
       },
     ])
+    const placements = result.details.partPlacements as {
+      reference: string
+      xMm: number
+      yMm: number
+    }[]
+    const at = (reference: string) =>
+      placements.find((entry) => entry.reference === reference)
+    expect(placements.map((entry) => entry.reference)).toEqual([
+      'J1',
+      'U1',
+      'U2',
+      'U3',
+      'R1',
+      'R2',
+      'C1',
+      'C2',
+    ])
+    // Connector anchors the front-left cell; regulator and input capacitor sit
+    // beside it; the logic capacitor sits in the cell next to the MCU.
+    expect(at('J1')).toEqual({ reference: 'J1', xMm: -24.65, yMm: -21.08 })
+    expect(at('U1')).toEqual({ reference: 'U1', xMm: -8.65, yMm: -21.08 })
+    expect(at('U2')).toEqual({ reference: 'U2', xMm: -7.35, yMm: -5.08 })
+    expect(at('C1')).toEqual({ reference: 'C1', xMm: -23.35, yMm: -5.08 })
+    expect(at('C2')).toEqual({ reference: 'C2', xMm: 7.35, yMm: -21.08 })
+    expect(Math.abs(at('C1')!.xMm - at('U2')!.xMm)).toBe(16)
+    expect(Math.abs(at('C2')!.xMm - at('U1')!.xMm)).toBe(16)
     expect(result.evidence).toEqual(
       expect.arrayContaining([
         { kind: 'connectors', detail: 'J1 (power-input, front)' },

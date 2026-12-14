@@ -269,7 +269,7 @@ export function createGenerateSchematicTool(deps: ThorToolDeps): ToolDefinition 
   return defineTool({
     name: 'thor_generate_schematic',
     description:
-      'Generate a deterministic KiCad schematic from a Hermod design specification and validate it with real kicad-cli ERC. Supports the beta circuit vocabulary (power input, 3.3 V regulation, one MCU, I2C sensors/display, pull-ups, ground flag); missing KiCad returns KICAD_MISSING instead of claiming a validated schematic.',
+      'Generate a deterministic KiCad schematic from a Hermod design specification and validate it with real kicad-cli ERC. Supports the beta circuit vocabulary (power input, 3.3 V regulation, one MCU, I2C sensors/display, pull-ups, decoupling capacitors, ground flag); missing KiCad returns KICAD_MISSING instead of claiming a validated schematic.',
     parameters: {
       spec: {
         type: 'object',
@@ -319,7 +319,7 @@ export function createGenerateBoardTool(deps: ThorToolDeps): ToolDefinition {
   return defineTool({
     name: 'thor_generate_board',
     description:
-      'Generate a deterministic two-layer KiCad PCB from a Hermod design specification with a scaffold placement and simplified routing, then validate it with real kicad-cli DRC. The board is electrically connected but not a production layout; error-level DRC violations or unconnected items fail the result, warnings remain evidence, and missing KiCad returns KICAD_MISSING.',
+      'Generate a deterministic two-layer KiCad PCB from a Hermod design specification with connectivity-aware functional placement, decoupling proximity and length-ordered bus lanes, then validate it with real kicad-cli DRC. The board is electrically connected but not a production layout; error-level DRC violations or unconnected items fail the result, warnings remain evidence, and missing KiCad returns KICAD_MISSING.',
     parameters: {
       spec: {
         type: 'object',

@@ -2,11 +2,16 @@
 """Generate a deterministic two-layer KiCad PCB from a design specification.
 
 The board uses the same circuit model as the schematic generator: power input,
-optional 3.3 V LDO, MCU, I2C devices, pull-ups and ground flag. Components are
-placed in one row; every pad is a through-hole pad with a short vertical F.Cu
-riser to a per-net B.Cu bus. This is deliberately a scaffold router, not a
-production layout: it guarantees connectivity and DRC-clean geometry for the
-beta vocabulary without pretending to optimize area, impedance or thermal
+optional 3.3 V LDO, MCU, I2C devices, pull-ups, decoupling capacitors and
+ground flag. Without a mechanical envelope components are placed in one row;
+with an envelope a deterministic grid is chosen and parts are assigned to cells
+by connection weight (GND and high-fanout rails are down-weighted), anchoring
+the connector at the first cell and placing decoupling capacitors next to their
+rails. Every pad is a through-hole pad with a short vertical F.Cu riser to a
+per-net B.Cu bus; bus lanes are ordered by descending pad count so high-fanout
+nets get the shortest risers. This remains a scaffold router, not a production
+layout: it guarantees connectivity and DRC-clean geometry for the beta
+vocabulary without pretending to handle impedance, return paths or thermal
 behavior.
 
 The generated board is validated with `kicad-cli pcb drc --format json`.
@@ -57,6 +62,7 @@ CONNECTOR_PROFILES = {
     },
 }
 EDGE_ORDER = ("left", "right", "front", "back")
+DECOUPLING_WEIGHT = 4.0
 
 
 def emit(passed, evidence, errors, details):
@@ -133,7 +139,127 @@ class EnvelopeTooSmall(Exception):
         self.required_depth = required_depth
 
 
-def place_parts(parts, envelope, net_count):
+def net_weights(parts, connections):
+    """Pairwise connection weights between parts.
+
+    Each shared net contributes 1 / (fanout - 1), so two-pin signal nets have
+    full weight while high-fanout rails such as GND are down-weighted instead
+    of collapsing every part onto one cell.
+    """
+    references = [part.reference for part in parts]
+    members = {}
+    part_nets = {reference: set() for reference in references}
+    for part, _side, _index, net in connections or []:
+        if part.reference not in part_nets:
+            continue
+        members.setdefault(net, set()).add(part.reference)
+        part_nets[part.reference].add(net)
+    weights = {}
+    for left_index, left in enumerate(references):
+        for right in references[left_index + 1 :]:
+            shared = part_nets[left] & part_nets[right]
+            if not shared:
+                continue
+            weight = sum(1.0 / max(1, len(members[net]) - 1) for net in shared)
+            if weight > 0:
+                weights[(left, right)] = weight
+    return weights
+
+
+def pair_weight(weights, left, right):
+    return weights.get((left, right), weights.get((right, left), 0.0))
+
+
+def decoupling_targets(parts, connections):
+    """Map each decoupling capacitor to the IC it should sit next to."""
+    input_net = None
+    for part, _side, index, net in connections or []:
+        if part.lib_id == "hermod:PowerInput" and index == 0:
+            input_net = net
+            break
+    part_nets = {}
+    for part, _side, _index, net in connections or []:
+        part_nets.setdefault(part.reference, set()).add(net)
+    targets = {}
+    for part in parts:
+        if part.lib_id != "hermod:C":
+            continue
+        nets = sorted(part_nets.get(part.reference, set()) - {"GND"})
+        for net in nets:
+            candidates = [
+                other
+                for other in parts
+                if other.reference != part.reference
+                and other.lib_id != "hermod:C"
+                and net in part_nets.get(other.reference, set())
+            ]
+            priority = (
+                ("hermod:LDO3V3", "hermod:PowerInput")
+                if net == input_net
+                else ("hermod:MCU", "hermod:LDO3V3", "hermod:PowerInput")
+            )
+            match = None
+            for lib_id in priority:
+                match = next(
+                    (other for other in candidates if other.lib_id == lib_id), None
+                )
+                if match is not None:
+                    break
+            if match is not None:
+                targets[part.reference] = match.reference
+                break
+    return targets
+
+
+def assign_grid(parts, columns, rows, connections):
+    """Greedy deterministic placement: anchor, connectivity, nearest free cell."""
+    weights = net_weights(parts, connections)
+    for capacitor, target in decoupling_targets(parts, connections).items():
+        key = (capacitor, target) if capacitor < target else (target, capacitor)
+        weights[key] = weights.get(key, 0.0) + DECOUPLING_WEIGHT
+    order = {part.reference: index for index, part in enumerate(parts)}
+    free_cells = [(row, column) for row in range(rows) for column in range(columns)]
+    assignment = {}
+    placed = []
+    remaining = [part.reference for part in parts]
+    anchor = next(
+        (part.reference for part in parts if part.lib_id in CONNECTOR_PROFILES),
+        remaining[0],
+    )
+    while remaining:
+        if not placed:
+            reference = anchor if anchor in remaining else remaining[0]
+            cell = free_cells[0]
+        else:
+            reference = max(
+                remaining,
+                key=lambda ref: (
+                    round(
+                        sum(pair_weight(weights, ref, other) for other in placed), 6
+                    ),
+                    -order[ref],
+                ),
+            )
+
+            def cell_cost(cell):
+                row, column = cell
+                cost = 0.0
+                for other in placed:
+                    other_row, other_column = assignment[other]
+                    cost += pair_weight(weights, reference, other) * (
+                        abs(row - other_row) + abs(column - other_column)
+                    )
+                return (round(cost, 6), cell[0], cell[1])
+
+            cell = min(free_cells, key=cell_cost)
+        assignment[reference] = cell
+        free_cells.remove(cell)
+        placed.append(reference)
+        remaining.remove(reference)
+    return assignment
+
+
+def place_parts(parts, envelope, net_count, connections=None):
     """Assign part origins, using a grid when a mechanical envelope is present."""
     if envelope is None:
         for index, part in enumerate(parts):
@@ -193,9 +319,9 @@ def place_parts(parts, envelope, net_count):
         raise EnvelopeTooSmall(envelope, best["width"], best["depth"])
     choice = min(fitting, key=lambda item: (item["area"], item["rows"], item["columns"]))
 
-    for index, part in enumerate(parts):
-        column = index % choice["columns"]
-        row = index // choice["columns"]
+    assignment = assign_grid(parts, choice["columns"], choice["rows"], connections)
+    for part in parts:
+        row, column = assignment[part.reference]
         part.pcb_x = column * cell_x + row * GRID_ROW_OFFSET_X
         part.pcb_y = row * cell_y
     return {
@@ -313,8 +439,15 @@ def render_board(parts, rows, nets, net_codes, layout):
     xmax += dx
     ymin += dy
     ymax += dy
+    connected_by_net = {
+        name: [row for row in rows if row[7] == name] for name in nets
+    }
+    lane_order = sorted(
+        [name for name in nets if len(connected_by_net[name]) >= 2],
+        key=lambda name: (-len(connected_by_net[name]), nets.index(name)),
+    )
     lane_y = {
-        name: bus_start + index * PAD_PITCH + dy for index, name in enumerate(nets)
+        name: bus_start + index * PAD_PITCH + dy for index, name in enumerate(lane_order)
     }
 
     footprints = []
@@ -350,12 +483,15 @@ def render_board(parts, rows, nets, net_codes, layout):
 
     tracks = []
     vias = []
+    riser_length = 0.0
+    bus_length = 0.0
     for name in nets:
-        connected = [row for row in rows if row[7] == name]
+        connected = connected_by_net[name]
         if len(connected) < 2:
             continue
         lane = lane_y[name]
         for _part, _number, _pin_name, _lx, _ly, ax, ay, _net in connected:
+            riser_length += abs(lane - ay)
             tracks.append(
                 f"  (segment (start {ax:.2f} {ay:.2f}) (end {ax:.2f} {lane:.2f}) "
                 f'(width {TRACK_WIDTH}) (layer "F.Cu") (net {net_codes[name]}) '
@@ -367,6 +503,7 @@ def render_board(parts, rows, nets, net_codes, layout):
                 f'(uuid "{uid(f"pcb:via:{name}:{ax}:{lane}")}"))'
             )
         bus_xs = [row[5] for row in connected]
+        bus_length += max(bus_xs) - min(bus_xs)
         tracks.append(
             f"  (segment (start {min(bus_xs):.2f} {lane:.2f}) (end {max(bus_xs):.2f} {lane:.2f}) "
             f'(width {TRACK_WIDTH}) (layer "B.Cu") (net {net_codes[name]}) '
@@ -402,6 +539,14 @@ def render_board(parts, rows, nets, net_codes, layout):
     )
     lines.append(")")
     connectors = connector_descriptors(parts, xmin, xmax, ymin, ymax)
+    hpwl = 0.0
+    for name in nets:
+        connected = connected_by_net[name]
+        if len(connected) < 2:
+            continue
+        net_xs = [row[5] for row in connected]
+        net_ys = [row[6] for row in connected]
+        hpwl += (max(net_xs) - min(net_xs)) + (max(net_ys) - min(net_ys))
     return "\n".join(lines) + "\n", {
         "widthMm": round(xmax - xmin, 2),
         "heightMm": round(ymax - ymin, 2),
@@ -420,6 +565,21 @@ def render_board(parts, rows, nets, net_codes, layout):
         "rows": layout["rows"],
         "fitsEnvelope": layout["fitsEnvelope"],
         "envelope": layout["envelope"],
+        "partPlacements": [
+            {
+                "reference": part.reference,
+                "xMm": round(part.pcb_x, 2),
+                "yMm": round(part.pcb_y, 2),
+            }
+            for part in parts
+        ],
+        "laneOrder": lane_order,
+        "routingMetrics": {
+            "hpwlMm": round(hpwl, 2),
+            "riserLengthMm": round(riser_length, 2),
+            "busLengthMm": round(bus_length, 2),
+            "totalTrackLengthMm": round(riser_length + bus_length, 2),
+        },
     }
 
 
@@ -562,7 +722,7 @@ def main():
         parts = [part for part in parts if not part.reference.startswith("#")]
         envelope = read_envelope(spec)
         net_count = len({net for _part, _side, _index, net in connections})
-        layout = place_parts(parts, envelope, net_count)
+        layout = place_parts(parts, envelope, net_count, connections)
         rows = board_rows(parts, connections)
         nets = sorted({row[7] for row in rows})
         net_codes = {name: index + 1 for index, name in enumerate(nets)}
@@ -641,6 +801,13 @@ def main():
     evidence = [
         {"kind": "board", "detail": f"{output_path} ({details['bytes']} bytes)"},
         {"kind": "routing", "detail": f"{facts['trackCount']} tracks, {facts['viaCount']} vias"},
+        {
+            "kind": "layout",
+            "detail": (
+                f"{facts['placement']} placement, HPWL {facts['routingMetrics']['hpwlMm']} mm, "
+                f"{facts['routingMetrics']['totalTrackLengthMm']} mm track"
+            ),
+        },
         {"kind": "generator", "detail": "deterministic two-layer scaffold layout"},
     ]
     if facts["connectors"]:

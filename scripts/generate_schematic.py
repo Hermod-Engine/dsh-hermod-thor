@@ -346,6 +346,36 @@ def build_circuit(spec):
     if not has_regulation:
         notes.append("No regulator block; the MCU and sensors use the input rail directly.")
 
+    logic_net = sensor_net
+    c1 = Part(
+        "hermod:C",
+        "C1",
+        "100nF",
+        50.8,
+        152.4,
+        [("1", "~", "passive")],
+        [("2", "~", "passive")],
+        "C1",
+    )
+    parts.append(c1)
+    connections.extend([(c1, "left", 0, logic_net), (c1, "right", 0, "GND")])
+    notes.append(f"Decoupling capacitor C1 (100 nF) sits on the {logic_net} logic rail.")
+
+    if has_regulation:
+        c2 = Part(
+            "hermod:C",
+            "C2",
+            "1uF",
+            101.6,
+            152.4,
+            [("1", "~", "passive")],
+            [("2", "~", "passive")],
+            "C2",
+        )
+        parts.append(c2)
+        connections.extend([(c2, "left", 0, input_net), (c2, "right", 0, "GND")])
+        notes.append(f"Decoupling capacitor C2 (1 uF) sits on the {input_net} input rail.")
+
     return parts, connections, notes, input_net, regulated_net, sensor_net
 
 
@@ -385,8 +415,8 @@ def render_schematic(spec, parts, connections):
                 part.lib_id,
                 part.reference.rstrip("0123456789") or "X",
                 symbol_pin_specs(part),
-                width=10.16 if part.lib_id != "hermod:R" else 5.08,
-                height=10.16 if part.lib_id != "hermod:R" else 5.08,
+                width=10.16 if part.lib_id not in ("hermod:R", "hermod:C") else 5.08,
+                height=10.16 if part.lib_id not in ("hermod:R", "hermod:C") else 5.08,
             )
         )
 
