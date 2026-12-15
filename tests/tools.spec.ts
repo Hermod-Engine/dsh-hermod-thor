@@ -60,6 +60,24 @@ const DESIGN_SPEC = {
   interfaces: [{ id: 'i2c', kind: 'i2c' }],
 }
 
+const USB_SENSOR_SPEC = {
+  ...DESIGN_SPEC,
+  requirement: { name: 'USB temperature sensor' },
+  blocks: [
+    ...DESIGN_SPEC.blocks,
+    { id: 'usb', title: 'USB interface', selectionType: 'interface.usb' },
+  ],
+  interfaces: [
+    { id: 'usb', kind: 'usb' },
+    { id: 'i2c', kind: 'i2c' },
+  ],
+}
+
+const USB_ENVELOPE_SPEC = {
+  ...USB_SENSOR_SPEC,
+  mechanical: { envelope: { min: [-50, -40, -12.5], max: [50, 40, 12.5] } },
+}
+
 const ENVELOPE_SPEC = {
   ...DESIGN_SPEC,
   mechanical: {
@@ -249,6 +267,39 @@ describe('thor tools', () => {
     expect(readFileSync(second, 'utf8')).toBe(text)
   })
 
+  it('generates a USB sensor schematic with data pins and a USB connector', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_schematic')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-generate-usb-')), 'usb.kicad_sch')
+    const result = await execute(tool, {
+      spec: USB_SENSOR_SPEC,
+      outputPath,
+      validate: false,
+    })
+    expect(result.passed).toBe(true)
+    expect(result.details.components).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: 'J1', libId: 'hermod:USBConnector', value: 'USB' }),
+        expect.objectContaining({ ref: 'U2' }),
+      ]),
+    )
+    expect(result.details.connections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ref: 'J1', pin: '3', net: 'USB_DM' }),
+        expect.objectContaining({ ref: 'J1', pin: '4', net: 'USB_DP' }),
+        expect.objectContaining({ ref: 'U2', pin: '5', net: 'USB_DM' }),
+        expect.objectContaining({ ref: 'U2', pin: '6', net: 'USB_DP' }),
+      ]),
+    )
+    expect(result.details.notes).toEqual(
+      expect.arrayContaining([expect.stringContaining('USB connector J1')]),
+    )
+    const text = readFileSync(outputPath, 'utf8')
+    expect(text).toContain('hermod:USBConnector')
+    expect(text).toContain('"USB_DM"')
+    expect(text).toContain('"USB_DP"')
+  })
+
   it('rejects a design spec without a power input', async () => {
     const { tools } = setup()
     const tool = tools.find((entry) => entry.name === 'thor_generate_schematic')
@@ -305,6 +356,58 @@ describe('thor tools', () => {
     expect(
       exportedDetails.pins.find((pin) => pin.ref === 'U2' && pin.pin === '3')?.netName,
     ).toBe('SDA')
+  })
+
+  itKicad('validates a USB sensor schematic and board with real KiCad', async () => {
+    const { tools } = setup()
+    const schTool = tools.find((entry) => entry.name === 'thor_generate_schematic')
+    const dir = mkdtempSync(join(tmpdir(), 'thor-usb-kicad-'))
+    const schPath = join(dir, 'usb.kicad_sch')
+    const sch = await execute(schTool, {
+      spec: USB_SENSOR_SPEC,
+      outputPath: schPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(sch.passed).toBe(true)
+    expect(sch.details.erc).toEqual(expect.objectContaining({ passed: true, errors: [] }))
+    const exportTool = tools.find((entry) => entry.name === 'thor_export_schematic')
+    const exported = await execute(exportTool, {
+      projectPath: schPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(exported.passed).toBe(true)
+    const exportedDetails = exported.details as {
+      nets: { name: string }[]
+      pins: { ref: string; pin: string; netName: string }[]
+    }
+    expect(exportedDetails.nets.map((net) => net.name).sort()).toEqual([
+      '+3V3',
+      'GND',
+      'SCL',
+      'SDA',
+      'USB_DM',
+      'USB_DP',
+      'VIN',
+    ])
+    expect(
+      exportedDetails.pins.find((pin) => pin.ref === 'U2' && pin.pin === '5')?.netName,
+    ).toBe('USB_DM')
+
+    const boardTool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const boardPath = join(dir, 'usb.kicad_pcb')
+    const board = await execute(boardTool, {
+      spec: USB_ENVELOPE_SPEC,
+      outputPath: boardPath,
+      ...(KICAD_CLI === undefined ? {} : { kicadCliPath: KICAD_CLI }),
+    })
+    expect(board.passed).toBe(true)
+    expect(board.details).toMatchObject({ placement: 'grid', fitsEnvelope: true })
+    const drc = board.details.drc as {
+      passed: boolean
+      errors: unknown[]
+      unconnected: unknown[]
+    }
+    expect(drc).toEqual(expect.objectContaining({ passed: true, errors: [], unconnected: [] }))
   })
 
   it('generates a deterministic connected board without requiring KiCad', async () => {
@@ -470,6 +573,40 @@ describe('thor tools', () => {
     })
     expect(again.passed).toBe(true)
     expect(readFileSync(second, 'utf8')).toBe(text)
+  })
+
+  it('generates a USB sensor board with a USB connector descriptor', async () => {
+    const { tools } = setup()
+    const tool = tools.find((entry) => entry.name === 'thor_generate_board')
+    const outputPath = join(mkdtempSync(join(tmpdir(), 'thor-board-usb-')), 'usb.kicad_pcb')
+    const result = await execute(tool, {
+      spec: USB_SENSOR_SPEC,
+      outputPath,
+      validate: false,
+    })
+    expect(result.passed).toBe(true)
+    expect(result.details.componentCount).toBe(8)
+    expect(result.details.nets).toEqual([
+      '+3V3',
+      'GND',
+      'SCL',
+      'SDA',
+      'USB_DM',
+      'USB_DP',
+      'VIN',
+    ])
+    expect(result.details.connectors).toEqual([
+      expect.objectContaining({
+        id: 'J1',
+        kind: 'usb',
+        widthMm: 9,
+        depthMm: 7.5,
+        heightMm: 3.4,
+      }),
+    ])
+    const text = readFileSync(outputPath, 'utf8')
+    expect(text).toContain('"USB_DM"')
+    expect(text).toContain('"USB_DP"')
   })
 
   it('rejects a board that cannot fit the mechanical envelope', async () => {

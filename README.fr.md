@@ -10,7 +10,7 @@ Thor transforme votre spécification produit en vrais fichiers de conception él
 
 ## Ce qu'il fait pour vous
 
-- **Générer un schéma depuis une spécification.** Construit un schéma KiCad avec entrée d'alimentation, régulateur 3,3 V optionnel et condensateurs de découplage, MCU, capteur/écran I²C, pull-ups et masse, puis lance ERC réel avant de réussir.
+- **Générer un schéma depuis une spécification.** Construit un schéma KiCad avec entrée d'alimentation (ou un connecteur USB Type-C lorsqu'une interface de données USB est demandée, avec D-/D+ reliées au MCU), régulateur 3,3 V optionnel et condensateurs de découplage, MCU, capteurs/écran I²C, pull-ups et masse, puis lance ERC réel avant de réussir.
 - **Générer un PCB respectueux de l'enveloppe.** Place les composants sur une grille déterministe adaptée à l'enveloppe (connecteur ancré, découplage près des cibles, nets à fort fanout pondérés), route une carte double face avec vias et lance DRC réel. Résultat : placement, ordre des voies de bus et métriques (HPWL, longueurs de pistes).
 - **Exporter tout ce dont l'aval a besoin** : SVG de schéma avec géométrie fils/broches pour le surlignage, SVG de carte, export CSV de nomenclature, netlist en huit formats, STEP pour les contrôles mécaniques et paquet de fabrication (Gerber, perçage Excellon, position CSV).
 - **Contrôler l'essentiel** : ERC et DRC réels avec références/nets normalisés ; lint de nomenclature (MPN manquant, doublons, cycle de vie) ; analyse d'alimentation continue (chute sur rail, fenêtres de tension, budget de courant) ; précontrôles DFM (fermeture du contour, panélisation, règle de bord, impédance microstrip IPC-2141) ; diagnostic d'environnement.
@@ -61,7 +61,7 @@ Recherche de KiCad : paramètre explicite → `KICAD_CLI_PATH` → `PATH` → r�
 
 ## Limites
 
-- Le générateur de départ couvre un vocabulaire ciblé (entrée d'alimentation, régulateur 3,3 V optionnel, un MCU, capteur/écran I²C, découplage, pull-ups, masse). Les demandes non prises en charge sont signalées comme lacunes avant génération.
+- Le générateur de départ couvre un vocabulaire ciblé (entrée d'alimentation ou USB Type-C, régulateur 3,3 V optionnel, un MCU, capteur/écran I²C, découplage, pull-ups, masse). Les demandes non prises en charge sont signalées comme lacunes avant génération.
 - Le placement est un échafaudage en grille déterministe avec routage double face, pas un routeur automatique complet.
 - Les connecteurs utilisent des enveloppes nominales pour calculer les ouvertures du boîtier.
 - L'analyse continue couvre la chute série en régime établi et le budget de courant ; elle ne remplace pas une simulation transitoire, AC ou SPICE.

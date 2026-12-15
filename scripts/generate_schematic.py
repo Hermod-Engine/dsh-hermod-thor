@@ -232,6 +232,11 @@ def build_circuit(spec):
     ]
 
     has_i2c = "i2c" in interface_kinds or bool(sensors)
+    has_usb = (
+        "usb" in block_ids
+        or "interface.usb" in block_types
+        or "usb" in interface_kinds
+    )
 
     if not has_power_input:
         raise ValueError("design spec has no power-input block")
@@ -247,23 +252,50 @@ def build_circuit(spec):
     regulated_net = "+3V3"
     sensor_net = regulated_net if has_regulation else input_net
 
-    j1 = Part(
-        "hermod:PowerInput",
-        "J1",
-        text(input_rail.get("label"), "Power input") if input_rail else "Power input",
-        50.8,
-        50.8,
-        [("1", "VBUS", "power_out"), ("2", "GND", "power_in")],
-        [],
-        "J1",
-    )
-    parts.append(j1)
-    connections.extend(
-        [
-            (j1, "left", 0, input_net),
-            (j1, "left", 1, "GND"),
-        ]
-    )
+    if has_usb:
+        j1 = Part(
+            "hermod:USBConnector",
+            "J1",
+            "USB",
+            50.8,
+            50.8,
+            [
+                ("1", "VBUS", "power_out"),
+                ("2", "GND", "power_in"),
+                ("3", "D-", "bidirectional"),
+                ("4", "D+", "bidirectional"),
+            ],
+            [],
+            "J1",
+        )
+        parts.append(j1)
+        connections.extend(
+            [
+                (j1, "left", 0, input_net),
+                (j1, "left", 1, "GND"),
+                (j1, "left", 2, "USB_DM"),
+                (j1, "left", 3, "USB_DP"),
+            ]
+        )
+        notes.append("USB connector J1 carries VBUS/GND and routes D-/D+ to the MCU.")
+    else:
+        j1 = Part(
+            "hermod:PowerInput",
+            "J1",
+            text(input_rail.get("label"), "Power input") if input_rail else "Power input",
+            50.8,
+            50.8,
+            [("1", "VBUS", "power_out"), ("2", "GND", "power_in")],
+            [],
+            "J1",
+        )
+        parts.append(j1)
+        connections.extend(
+            [
+                (j1, "left", 0, input_net),
+                (j1, "left", 1, "GND"),
+            ]
+        )
 
     regulator = None
     if has_regulation:
@@ -289,16 +321,31 @@ def build_circuit(spec):
 
     mcu_left = [("1", "VDD", "power_in"), ("2", "GND", "power_in")]
     mcu_right = []
+    mcu_right_nets = []
+    pin_number = 3
     if has_i2c:
-        mcu_left = [("1", "VDD", "power_in"), ("2", "GND", "power_in")]
-        mcu_right = [("3", "SDA", "bidirectional"), ("4", "SCL", "bidirectional")]
+        mcu_right.extend(
+            [
+                (str(pin_number), "SDA", "bidirectional"),
+                (str(pin_number + 1), "SCL", "bidirectional"),
+            ]
+        )
+        mcu_right_nets.extend(["SDA", "SCL"])
+        pin_number += 2
+    if has_usb:
+        mcu_right.extend(
+            [
+                (str(pin_number), "USB_DM", "bidirectional"),
+                (str(pin_number + 1), "USB_DP", "bidirectional"),
+            ]
+        )
+        mcu_right_nets.extend(["USB_DM", "USB_DP"])
+        pin_number += 2
     mcu = Part("hermod:MCU", "U2", "MCU", 177.8, 50.8, mcu_left, mcu_right, "U2")
     parts.append(mcu)
     connections.extend([(mcu, "left", 0, sensor_net), (mcu, "left", 1, "GND")])
-    if has_i2c:
-        connections.extend(
-            [(mcu, "right", 0, "SDA"), (mcu, "right", 1, "SCL")]
-        )
+    for index, net in enumerate(mcu_right_nets):
+        connections.append((mcu, "right", index, net))
 
     for index, block in enumerate(sensors):
         ref = f"U{index + 3}"

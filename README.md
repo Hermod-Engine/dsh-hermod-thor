@@ -10,7 +10,7 @@ Thor turns your product specification into real electrical design files and chec
 
 ## What it does for you
 
-- **Generates a schematic from a design specification.** Builds a KiCad schematic with power input, optional 3.3 V regulator and decoupling capacitors, MCU, I²C sensor/display, pull-ups and ground, then runs real ERC before reporting success.
+- **Generates a schematic from a design specification.** Builds a KiCad schematic with power input (or a USB Type-C connector when a USB data interface is requested, including D-/D+ routed to the MCU), optional 3.3 V regulator and decoupling capacitors, MCU, I²C sensors/display, pull-ups and ground, then runs real ERC before reporting success.
 - **Generates an envelope-aware PCB.** Places parts on a deterministic grid that fits your enclosure envelope (connector anchored, decoupling capacitors beside their targets, high-fanout nets down-weighted), routes a two-layer board with vias, and runs real DRC. The result includes placement, bus-lane order and routing metrics (HPWL, riser, bus and total track length).
 - **Exports everything downstream needs**: schematic SVG with wire/pin geometry for live highlighting, PCB top-view SVG, BOM CSV, netlist in eight formats, STEP for mechanical checks, and manufacturing packages (Gerbers, Excellon drill, pick-and-place position CSV).
 - **Checks what matters**: real ERC and DRC with normalized violation references/nets; BOM lint (missing MPN, duplicates, lifecycle); DC power analysis (rail voltage drop, load windows, current budget); DFM pre-checks (board-outline closure, panelization utilization, edge-rail rules, IPC-2141 microstrip impedance); environment diagnostics.
@@ -61,7 +61,7 @@ KiCad lookup order: explicit tool parameter → `KICAD_CLI_PATH` → `PATH` → 
 
 ## Limits
 
-- The starter generator covers a focused vocabulary (power input, optional 3.3 V regulator, one MCU, I²C sensor/display, decoupling, pull-ups, ground). Unsupported requests are reported as gaps before generation.
+- The starter generator covers a focused vocabulary (power input or USB Type-C, optional 3.3 V regulator, one MCU, I²C sensor/display, decoupling, pull-ups, ground). Unsupported requests are reported as gaps before generation.
 - Layout is a deterministic grid scaffold with two-layer routing, not a full autorouter or high-speed layout engine.
 - Connector bodies use nominal scaffold envelopes for enclosure opening calculations.
 - DC analysis covers steady-state series drop and current budgets; it does not replace transient, AC or SPICE simulation.

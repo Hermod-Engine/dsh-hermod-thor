@@ -60,6 +60,12 @@ CONNECTOR_PROFILES = {
         "depthMm": 10.0,
         "heightMm": 6.0,
     },
+    "hermod:USBConnector": {
+        "kind": "usb",
+        "widthMm": 9.0,
+        "depthMm": 7.5,
+        "heightMm": 3.4,
+    },
 }
 EDGE_ORDER = ("left", "right", "front", "back")
 DECOUPLING_WEIGHT = 4.0
@@ -282,7 +288,8 @@ def place_parts(parts, envelope, net_count, connections=None):
     max_pad_span = max(
         (len(part.left) + len(part.right) - 1) * PAD_PITCH for part in parts
     )
-    cell_x = max(GRID_CELL_X, max_pad_span + 6.0)
+    # Keep 2 mm pad-to-cell clearance so six-pin devices still use the base grid.
+    cell_x = max(GRID_CELL_X, max_pad_span + 2.0)
     cell_y = GRID_CELL_Y
     candidates = []
     for columns in range(1, len(parts) + 1):
