@@ -4,7 +4,7 @@
 
 [English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Docs portal](https://hermod-engine.github.io/.github/)
 
-> Pre-release: `dsh-hermod@0.1.0` is published on npm as part of the Hermod bundle.
+> Pre-release: `dsh-hermod@0.2.0` is published on npm as part of the Hermod bundle.
 
 Thor turns your product specification into real electrical design files and checks them with KiCad. Every result is structured evidence with a tool version, file paths, warnings and error codes — nothing is reported as passed unless KiCad actually agreed.
 

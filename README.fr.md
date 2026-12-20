@@ -4,7 +4,7 @@
 
 [English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [Portail documentaire](https://hermod-engine.github.io/.github/)
 
-> Préversion : `dsh-hermod@0.1.0` est publié sur npm au sein du bundle Hermod.
+> Préversion : `dsh-hermod@0.2.0` est publié sur npm au sein du bundle Hermod.
 
 Thor transforme votre spécification produit en vrais fichiers de conception électronique et les contrôle avec KiCad. Chaque résultat est une preuve structurée avec version d'outil, chemins, avertissements et codes d'erreur — rien n'est déclaré réussi sans l'accord réel de KiCad.
 

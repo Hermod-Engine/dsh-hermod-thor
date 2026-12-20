@@ -4,7 +4,7 @@
 
 [English](README.md) · [中文](README.zh.md) · [Français](README.fr.md) · [文档门户](https://hermod-engine.github.io/.github/)
 
-> 预发布：`dsh-hermod@0.1.0` 已作为 Hermod Bundle 的一部分发布到 npm。
+> 预发布：`dsh-hermod@0.2.0` 已作为 Hermod Bundle 的一部分发布到 npm。
 
 Thor 把你的产品规格变成真实的电子设计文件，并用 KiCad 检查。每次结果都是带工具版本、文件路径、警告与错误码的结构化证据——只有 KiCad 真正通过才会报告通过。
 
